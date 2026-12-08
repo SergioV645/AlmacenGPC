@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Almacén GPC · Panel administrador</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800;900&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="beamtop">
+  <div class="wrap">
+    <div class="brand">
+      <div class="brand-badge">GPC</div>
+      <h1>Almacén GPC<small>Panel del encargado de bodega</small></h1>
+    </div>
+    <div class="nav-zone">
+      <nav class="tabs" id="tabs" aria-label="Secciones" hidden>
+        <a href="#despacho" data-v="despacho">Despacho<span class="cnt" id="cPend"></span></a>
+        <a href="#inventario" data-v="inventario">Inventario<span class="cnt" id="cSin"></span></a>
+        <a href="#prestamos" data-v="prestamos">Herramientas<span class="cnt" id="cPres"></span></a>
+        <a href="#compras" data-v="compras">Compras<span class="cnt" id="cBajo"></span></a>
+        <a href="#registro" data-v="registro">Registro</a>
+        <a href="#ajustes" data-v="ajustes">Ajustes</a>
+      </nav>
+      <span class="user-chip" id="userChip" hidden><span id="userMail"></span><button type="button" id="logout">Salir</button></span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div id="msg" role="status"></div>
+
+    <!-- LOGIN -->
+    <section id="v-login" class="login-wrap" hidden>
+      <form class="login" id="fLogin">
+        <h2>Entrar al panel</h2>
+        <p>Solo para el encargado del almacén. Los operarios piden desde la <a href="index.html">página de planta</a>, sin usuario.</p>
+        <label for="lEmail">Correo</label>
+        <input id="lEmail" type="email" autocomplete="username" required>
+        <label for="lPass">Contraseña</label>
+        <input id="lPass" type="password" autocomplete="current-password" required>
+        <button class="pri" id="lBtn">Entrar</button>
+      </form>
+    </section>
+
+    <div id="panel" hidden>
+      <div class="kpi-strip" id="kpis"></div>
+
+      <!-- DESPACHO -->
+      <section id="v-despacho" class="view" hidden>
+        <div class="vh">
+          <h2>Despacho de bodega</h2>
+          <p>Verifica existencias, ajusta la cantidad real entregada y despacha. El kardex y los préstamos de herramienta se actualizan solos.</p>
+        </div>
+        <div class="slips wide" id="despL"></div>
+        <details open>
+          <summary>Últimas remisiones cerradas</summary>
+          <div class="slips" id="despH" style="margin-top:12px"></div>
+        </details>
+      </section>
+
+      <!-- INVENTARIO -->
+      <section id="v-inventario" class="view" hidden>
+        <div class="vh">
+          <h2>Kardex e Inventario</h2>
+          <p id="invNote">Edita stock o mínimo directamente en la tabla; se guarda al salir de la casilla.</p>
+        </div>
+        <div class="find">
+          <input id="iq" type="search" placeholder="Filtrar inventario por nombre, código o ubicación" aria-label="Buscar en inventario">
+          <div class="chips" id="ichips"></div>
+        </div>
+        <div class="kardex scroll">
+          <table class="tb stack" id="itab">
+            <thead><tr><th>Material / SKU</th><th>Ubicación</th><th class="num">Stock</th><th class="num">Mínimo</th><th>Unidad</th><th>Estado</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="forms">
+          <form class="box" id="fEnt">
+            <h3>Ingreso de mercancía</h3>
+            <p>Registra compras o devoluciones de obra al stock.</p>
+            <select id="eIt" required aria-label="Material"></select>
+            <div class="row2">
+              <input id="eQ" type="number" min="0.01" step="any" placeholder="Cantidad" required aria-label="Cantidad">
+              <input id="eRef" placeholder="Orden GPC / Factura" aria-label="Referencia" maxlength="80">
+            </div>
+            <button class="pri">Registrar entrada</button>
+          </form>
+          <form class="box" id="fNew">
+            <h3>Crear referencia nueva</h3>
+            <input id="nN" placeholder="Nombre del material" required aria-label="Nombre" maxlength="120">
+            <div class="row2">
+              <select id="nC" aria-label="Categoría"></select>
+              <input id="nU" placeholder="Unidad (und, kg, m)" required aria-label="Unidad" maxlength="30">
+            </div>
+            <div class="row2">
+              <input id="nUb" placeholder="Ubicación (Ej: E1-B2)" aria-label="Ubicación" maxlength="60">
+              <input id="nM" type="number" min="0" step="any" placeholder="Stock mínimo" aria-label="Mínimo">
+            </div>
+            <button class="pri">Agregar a estantería</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- PRÉSTAMOS -->
+      <section id="v-prestamos" class="view" hidden>
+        <div class="vh">
+          <h2>Herramientas en préstamo</h2>
+          <p>Al registrar la devolución, la herramienta vuelve al stock disponible.</p>
+        </div>
+        <div class="kardex scroll">
+          <table class="tb stack" id="ptab">
+            <thead><tr><th>Herramienta</th><th class="num">Cant.</th><th>Responsable</th><th>Remisión</th><th>Fecha salida</th><th>Acción</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- COMPRAS -->
+      <section id="v-compras" class="view" hidden>
+        <div class="vh">
+          <h2>Orden de reposición</h2>
+          <button class="pri" id="copy">Copiar lista para compras</button>
+        </div>
+        <p class="muted" style="margin:-6px 0 14px;max-width:64ch">Materiales en el mínimo o por debajo. La cantidad sugerida deja el stock en el doble del mínimo.</p>
+        <div class="kardex scroll">
+          <table class="tb stack" id="ctab">
+            <thead><tr><th>Material</th><th class="num">Stock actual</th><th class="num">Mínimo</th><th class="num">Sugerido comprar</th><th>Unidad</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <h2 style="font-size:28px;text-transform:uppercase;margin:36px 0 12px">Mayor rotación (últimos 30 días)</h2>
+        <div class="kardex" style="padding:16px" id="top"></div>
+      </section>
+
+      <!-- REGISTRO -->
+      <section id="v-registro" class="view" hidden>
+        <div class="vh">
+          <h2>Registro</h2>
+          <p>Todo lo que se ha pedido, tal como lo llenó el operario en la remisión, y cada movimiento del kardex.</p>
+        </div>
+        <div class="subtabs" id="regTabs">
+          <button type="button" data-r="rem" class="on">Remisiones</button>
+          <button type="button" data-r="mov">Movimientos de kardex</button>
+        </div>
+        <form class="filtros" id="fReg">
+          <label>Desde<input type="date" id="rDesde"></label>
+          <label>Hasta<input type="date" id="rHasta"></label>
+          <label>Operario<input id="rOp" placeholder="Todos"></label>
+          <label>Obra<input id="rObra" placeholder="Todas"></label>
+          <label id="rEstWrap">Estado
+            <select id="rEst"><option value="">Todos</option><option value="pendiente">Pendiente</option><option value="despachada">Despachada</option><option value="rechazada">Rechazada</option></select>
+          </label>
+          <label id="rTipoWrap" hidden>Tipo
+            <select id="rTipo"><option value="">Todos</option><option value="salida">Salida</option><option value="entrada">Entrada</option><option value="ajuste">Ajuste</option><option value="devolucion">Devolución</option></select>
+          </label>
+          <div class="acts"><button class="pri">Buscar</button><button type="button" id="csv">Descargar CSV (Excel)</button><span class="muted" id="rCount" style="align-self:center"></span></div>
+        </form>
+        <div class="kardex scroll"><table class="tb stack log" id="rtab"><thead></thead><tbody></tbody></table></div>
+      </section>
+
+      <!-- AJUSTES -->
+      <section id="v-ajustes" class="view" hidden>
+        <div class="vh"><h2>Ajustes</h2><p>Listas para autocompletar, PIN de planta y código QR.</p></div>
+        <div class="forms" style="margin-top:0">
+          <form class="box" id="fCfg">
+            <h3>Personal y obras</h3>
+            <label for="cOp">Operarios (uno por línea)</label>
+            <textarea id="cOp" rows="6"></textarea>
+            <label for="cPr">Obras activas (una por línea)</label>
+            <textarea id="cPr" rows="6"></textarea>
+            <button class="pri">Guardar listas</button>
+          </form>
+          <form class="box" id="fPin">
+            <h3>PIN de planta</h3>
+            <p>Si pones un PIN, solo quien lo sepa puede enviar remisiones. Así nadie de afuera llena la bodega de pedidos falsos aunque tenga el link. Déjalo vacío para quitarlo.</p>
+            <input id="pinIn" inputmode="numeric" placeholder="Ej: 4821" maxlength="20" autocomplete="off">
+            <p id="pinEstado"></p>
+            <button class="pri">Guardar PIN</button>
+          </form>
+          <div class="box">
+            <h3>QR de planta</h3>
+            <p>Imprímelo y pégalo en el taller. Abre directo la página para pedir.</p>
+            <div id="qr"></div>
+            <p id="qrT" style="word-break:break-all"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/comun.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>

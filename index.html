@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Almacén GPC · Pedir material</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800;900&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<header class="beamtop">
+  <div class="wrap">
+    <div class="brand">
+      <div class="brand-badge">GPC</div>
+      <h1>Almacén GPC<small>Estantería de planta · Pide desde aquí sin subir a bodega.</small></h1>
+    </div>
+    <div class="nav-zone">
+      <nav class="tabs" id="tabs" aria-label="Secciones">
+        <a href="#pedir" data-v="pedir">Pedir</a>
+        <a href="#prestamos" data-v="prestamos">Herramientas<span class="cnt" id="cPres"></span></a>
+      </nav>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div id="msg" role="status"></div>
+
+    <!-- PEDIR -->
+    <section id="v-pedir" class="view">
+      <div class="pgrid">
+        <div>
+          <div class="find">
+            <input id="q" type="search" placeholder="Buscar en estantería: disco, electrodo, pulidora, guantes, código…" aria-label="Buscar material">
+            <div class="chips" id="chips"></div>
+          </div>
+          <div class="rack" id="plist"></div>
+        </div>
+
+        <aside class="slip" aria-label="Tu remisión">
+          <div class="slip-head">
+            <div>
+              <h2>Remisión Almacén</h2>
+              <p class="no" id="fecha"></p>
+            </div>
+            <span class="folio" id="folioNum">N° —</span>
+          </div>
+          <label for="op">Quién pide (Operario)</label>
+          <input id="op" list="dlOp" autocomplete="off" placeholder="Escribe o elige tu nombre" maxlength="80">
+          <datalist id="dlOp"></datalist>
+
+          <label for="pr">Obra / Frente de trabajo</label>
+          <input id="pr" list="dlPr" autocomplete="off" placeholder="Proyecto o máquina" maxlength="120">
+          <datalist id="dlPr"></datalist>
+
+          <div id="pinRow" hidden>
+            <label for="pin">PIN de planta</label>
+            <input id="pin" inputmode="numeric" autocomplete="off" placeholder="Pídelo al encargado" maxlength="20">
+          </div>
+
+          <ul id="cartL"></ul>
+
+          <label for="nota">Observaciones de entrega</label>
+          <textarea id="nota" placeholder="Ej: Urgente para soldadura en nave 2" maxlength="500"></textarea>
+
+          <div class="slip-actions">
+            <button class="pri" id="send">Enviar remisión</button>
+            <button type="button" id="clearCart" title="Vaciar remisión">Limpiar</button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="mine">
+        <h2 id="mineT">Remisiones recientes en planta</h2>
+        <div class="slips" id="mineL"></div>
+      </div>
+    </section>
+
+    <!-- PRÉSTAMOS -->
+    <section id="v-prestamos" class="view" hidden>
+      <div class="vh">
+        <h2>Herramientas en préstamo</h2>
+        <p>Quién tiene cada herramienta. Se anotan solas cuando bodega despacha una herramienta.</p>
+      </div>
+      <div class="kardex scroll">
+        <table class="tb stack" id="ptab">
+          <thead><tr><th>Herramienta</th><th class="num">Cant.</th><th>Responsable</th><th>Fecha salida</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="pie"><a href="admin.html">Acceso administrador</a></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/comun.js"></script>
+<script src="js/operario.js"></script>
+</body>
+</html>
