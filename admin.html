@@ -6,7 +6,7 @@
 <title>Almacén GPC · Panel administrador</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700;800;900&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
 <link rel="icon" type="image/png" sizes="512x512" href="img/icono-512.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -14,12 +14,12 @@
 </head>
 <body>
 
-<header class="beamtop">
-  <div class="wrap">
-    <div class="brand">
+<header class="topbar">
+  <div class="wrap topbar-in">
+    <a class="brand" href="admin.html" aria-label="Panel de bodega, inicio">
       <img class="brand-logo" src="img/logo-gpc.png" alt="Grupo Plus Colombia" width="865" height="299">
-      <h1>Almacén GPC<small>Panel del encargado de bodega</small></h1>
-    </div>
+      <span class="brand-txt"><span class="app-name">Almacén</span><span class="app-sub">Panel de bodega</span></span>
+    </a>
     <div class="nav-zone">
       <nav class="tabs" id="tabs" aria-label="Secciones" hidden>
         <a href="#despacho" data-v="despacho">Despacho<span class="cnt" id="cPend"></span></a>
@@ -41,7 +41,8 @@
     <!-- LOGIN -->
     <section id="v-login" class="login-wrap" hidden>
       <form class="login" id="fLogin">
-        <h2>Entrar al panel</h2>
+        <img class="login-logo" src="img/logo-gpc.png" alt="Grupo Plus Colombia" width="865" height="299">
+        <h2>Panel de bodega</h2>
         <p>Solo para el encargado del almacén. Los operarios piden desde la <a href="index.html">página de planta</a>, sin usuario.</p>
         <label for="lEmail">Correo</label>
         <input id="lEmail" type="email" autocomplete="username" required>

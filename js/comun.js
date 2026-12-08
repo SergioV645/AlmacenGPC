@@ -18,7 +18,7 @@ window.GPC = (() => {
   };
   const PREF = { consumible: 'CON', materia: 'MAT', herramienta: 'HER', epp: 'EPP' };
   const BASE_SKU = { CON: 100, MAT: 200, HER: 300, EPP: 400 };
-  const BINC = { consumible: '#c8352b', materia: '#616a70', herramienta: '#2e7540', epp: '#dfa914' };
+  const BINC = { consumible: '#14488c', materia: '#5b6576', herramienta: '#7a8f1c', epp: '#c98a00' };
 
   const fmt = n => Number(n).toLocaleString('es-CO', { maximumFractionDigits: 2 });
   const ts = t => typeof t === 'number' ? t : Date.parse(t);

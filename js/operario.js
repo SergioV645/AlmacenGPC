@@ -97,7 +97,7 @@ function renderCart() {
   const ks = Object.keys(cart).filter(k => cart[k] > 0);
   $('#cartL').innerHTML = ks.length
     ? ks.map(k => { const i = st.items.find(x => x.id === k); return i ? `<li><span>${esc(i.nombre)}</span><b>${fmt(cart[k])} ${esc(i.unidad)}</b></li>` : ''; }).join('')
-    : '<li><span class="muted">Toca + en las gavetas para armar tu remisión.</span></li>';
+    : '<li><span class="muted">Toca + en un material para agregarlo a la remisión.</span></li>';
 }
 
 function bump(id) {
