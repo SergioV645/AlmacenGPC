@@ -35,13 +35,10 @@ details{margin-top:22px;padding:15px 17px;background:#fff;border:1px solid var(-
   <div class="side-label">Administración</div>
   <nav class="side-nav" aria-label="Navegación del administrador">
     <a href="#despacho" data-v="despacho"><span class="nav-ico">▣</span> Despacho <span class="cnt" id="cPend"></span></a>
-    <a href="#inventario" data-v="inventario"><span class="nav-ico">▦</span> Inventario <span class="cnt" id="cSin"></span></a>
-    <a href="#prestamos" data-v="prestamos"><span class="nav-ico">⚒</span> Herramientas <span class="cnt" id="cPres"></span></a>
-    <a href="#compras" data-v="compras"><span class="nav-ico">▤</span> Compras <span class="cnt" id="cBajo"></span></a>
     <a href="#registro" data-v="registro"><span class="nav-ico">☷</span> Registro</a>
     <a href="#ajustes" data-v="ajustes"><span class="nav-ico">⚙</span> Ajustes</a>
   </nav>
-  <div class="side-bottom">ALMACÉN GPC<br>Gestión interna de materiales<br><a href="index.html">← Volver al portal de planta</a></div>
+  <div class="side-bottom">ALMACÉN GPC<br>Solicitudes de material<br><a href="index.html">← Volver al portal de planta</a></div>
 </aside>
 <header class="topbar">
   <div class="topbar-in">
@@ -49,9 +46,6 @@ details{margin-top:22px;padding:15px 17px;background:#fff;border:1px solid var(-
     <div class="nav-zone">
       <nav class="tabs" id="tabs" aria-label="Secciones" hidden>
         <a href="#despacho" data-v="despacho">Despacho <span class="cnt" id="cPend"></span></a>
-        <a href="#inventario" data-v="inventario">Inventario <span class="cnt" id="cSin"></span></a>
-        <a href="#prestamos" data-v="prestamos">Herramientas <span class="cnt" id="cPres"></span></a>
-        <a href="#compras" data-v="compras">Compras <span class="cnt" id="cBajo"></span></a>
         <a href="#registro" data-v="registro">Registro</a>
         <a href="#ajustes" data-v="ajustes">Ajustes</a>
       </nav>
@@ -65,46 +59,25 @@ details{margin-top:22px;padding:15px 17px;background:#fff;border:1px solid var(-
     <form class="login" id="fLogin">
       <img class="login-logo" src="img/logo-gpc.png" alt="Grupo Plus Colombia">
       <h2>Bienvenido a bodega</h2>
-      <p>Ingresa con tu cuenta autorizada para administrar el almacén. Los operarios pueden solicitar materiales desde el <a href="index.html">portal de planta</a>.</p>
+      <p>Ingresa con tu cuenta autorizada para revisar las solicitudes. Los operarios pueden solicitar materiales desde el <a href="index.html">portal de planta</a>.</p>
       <label for="lEmail">Correo electrónico</label><input id="lEmail" type="email" autocomplete="username" required>
       <label for="lPass">Contraseña</label><input id="lPass" type="password" autocomplete="current-password" required>
       <button class="pri" id="lBtn">Ingresar al panel</button>
     </form>
   </section>
   <div id="panel" hidden>
-    <div class="page-head"><div><div class="eyebrow">Centro de control · Grupo Plus Colombia</div><h1>Resumen de bodega</h1><p>Administra solicitudes, inventario, préstamos y movimientos desde un solo lugar.</p></div></div>
+    <div class="page-head"><div><div class="eyebrow">Centro de control · Grupo Plus Colombia</div><h1>Resumen de bodega</h1><p>Revisa las solicitudes de material de planta: despacha lo que hay en bodega o recházalo si toca comprarlo.</p></div></div>
     <div class="kpi-strip" id="kpis"></div>
     <section id="v-despacho" class="view" hidden>
-      <div class="vh"><div class="eyebrow">Operación diaria</div><h2>Solicitudes por despachar</h2><p>Revisa cada solicitud, confirma las cantidades entregadas y registra el despacho. El inventario y el kardex se actualizan automáticamente.</p></div>
+      <div class="vh"><div class="eyebrow">Operación diaria</div><h2>Solicitudes por despachar</h2><p>Revisa cada solicitud. Si hay en bodega, ajusta la cantidad que entregas y despacha. Si toca comprarlo, recházala con el motivo. Desde aquí también descargas el formato en Excel.</p></div>
       <div class="slips wide" id="despL"></div>
-      <details open><summary>Últimas remisiones cerradas</summary><div class="slips" id="despH" style="margin-top:12px"></div></details>
-    </section>
-    <section id="v-inventario" class="view" hidden>
-      <div class="vh"><div class="eyebrow">Existencias y referencias</div><h2>Inventario general</h2><p id="invNote">Edita stock o mínimo directamente en la tabla; se guarda al salir de la casilla.</p></div>
-      <div class="find"><input id="iq" type="search" placeholder="Filtrar por nombre, código o ubicación…" aria-label="Buscar en inventario"><div class="chips" id="ichips"></div></div>
-      <div class="kardex scroll"><table class="tb stack" id="itab"><thead><tr><th>Material / referencia</th><th>Ubicación</th><th class="num">Stock</th><th class="num">Mínimo</th><th>Unidad</th><th>Estado</th><th>Acciones</th></tr></thead><tbody></tbody></table></div>
-      <div class="forms">
-        <form class="box" id="fEnt"><h3>Registrar entrada de mercancía</h3><p>Registra compras o devoluciones de obra para actualizar las existencias.</p><select id="eIt" required aria-label="Material"></select><div class="row2"><input id="eQ" type="number" min="0.01" step="any" placeholder="Cantidad recibida" required aria-label="Cantidad"><input id="eRef" placeholder="Orden GPC / factura" aria-label="Referencia" maxlength="80"></div><button class="pri">Guardar entrada</button></form>
-        <form class="box" id="fNew"><h3>Crear nueva referencia</h3><p>Agrega un material para que esté disponible en la estantería de planta.</p><input id="nN" placeholder="Nombre del material" required aria-label="Nombre" maxlength="120"><div class="row2"><select id="nC" aria-label="Categoría"></select><input id="nU" placeholder="Unidad (und, kg, m)" required aria-label="Unidad" maxlength="30"></div><div class="row2"><input id="nUb" placeholder="Ubicación (Ej. E1-B2)" aria-label="Ubicación" maxlength="60"><input id="nM" type="number" min="0" step="any" placeholder="Stock mínimo" aria-label="Mínimo"></div><button class="pri">Crear referencia</button></form>
-      </div>
-    </section>
-    <section id="v-prestamos" class="view" hidden>
-      <div class="vh"><div class="eyebrow">Trazabilidad de herramientas</div><h2>Herramientas en préstamo</h2><p>Consulta los elementos que están fuera del almacén y registra su devolución para reintegrarlos al stock.</p></div>
-      <div class="kardex scroll"><table class="tb stack" id="ptab"><thead><tr><th>Herramienta</th><th class="num">Cantidad</th><th>Responsable</th><th>Remisión</th><th>Fecha de salida</th><th>Acción</th></tr></thead><tbody></tbody></table></div>
-    </section>
-    <section id="v-compras" class="view" hidden>
-      <div class="page-head"><div><div class="eyebrow">Abastecimiento</div><h1>Reposición de materiales</h1><p>Identifica los materiales que llegaron a su nivel mínimo y prepara la lista para compras.</p></div><div class="page-actions"><button class="pri" id="copy">Copiar lista para compras</button></div></div>
-      <p class="muted" style="margin:-8px 0 14px;font-size:11px">La cantidad sugerida permite recuperar un nivel equivalente al doble del mínimo configurado.</p>
-      <div class="kardex scroll"><table class="tb stack" id="ctab"><thead><tr><th>Material</th><th class="num">Stock actual</th><th class="num">Mínimo</th><th class="num">Sugerido comprar</th><th>Unidad</th></tr></thead><tbody></tbody></table></div>
-      <h2 style="font:800 20px Manrope;color:var(--navy);margin:30px 0 12px">Materiales de mayor rotación <span class="muted" style="font:500 11px 'DM Sans'">(últimos 30 días)</span></h2><div class="kardex" style="padding:16px" id="top"></div>
+      <details open><summary>Últimas solicitudes cerradas</summary><div class="slips" id="despH" style="margin-top:12px"></div></details>
     </section>
     <section id="v-registro" class="view" hidden>
-      <div class="vh"><div class="eyebrow">Historial y auditoría</div><h2>Registro de movimientos</h2><p>Consulta remisiones y movimientos del inventario por fecha, operario, obra o estado.</p></div>
-      <div class="subtabs" id="regTabs"><button type="button" data-r="rem" class="on">Remisiones</button><button type="button" data-r="mov">Movimientos de kardex</button></div>
+      <div class="vh"><div class="eyebrow">Historial y auditoría</div><h2>Registro de solicitudes</h2><p>Todas las solicitudes tal como las llenó el operario. Filtra por fecha, operario, obra o estado, descarga el CSV o el formato en Excel.</p></div>
       <form class="filtros" id="fReg">
         <label>Desde<input type="date" id="rDesde"></label><label>Hasta<input type="date" id="rHasta"></label><label>Operario<input id="rOp" placeholder="Todos"></label><label>Obra<input id="rObra" placeholder="Todas"></label>
         <label id="rEstWrap">Estado<select id="rEst"><option value="">Todos</option><option value="pendiente">Pendiente</option><option value="despachada">Despachada</option><option value="rechazada">Rechazada</option></select></label>
-        <label id="rTipoWrap" hidden>Tipo<select id="rTipo"><option value="">Todos</option><option value="salida">Salida</option><option value="entrada">Entrada</option><option value="ajuste">Ajuste</option><option value="devolucion">Devolución</option></select></label>
         <div class="acts"><button class="pri">Aplicar filtros</button><button type="button" id="csv">Descargar CSV</button><span class="muted" id="rCount" style="align-self:center"></span></div>
       </form>
       <div class="kardex scroll"><table class="tb stack log" id="rtab"><thead></thead><tbody></tbody></table></div>
@@ -113,7 +86,7 @@ details{margin-top:22px;padding:15px 17px;background:#fff;border:1px solid var(-
       <div class="vh"><div class="eyebrow">Configuración del sistema</div><h2>Ajustes del almacén</h2><p>Administra las listas de personal y obras, protege los pedidos con PIN y genera el código QR de acceso.</p></div>
       <div class="forms" style="margin-top:0">
         <form class="box" id="fCfg"><h3>Personal y obras activas</h3><p>Escribe un nombre por línea. Los operarios aparecen como lista para escoger en el portal de planta (en orden alfabético); las obras, como sugerencias.</p><label for="cOp">Operarios</label><textarea id="cOp" rows="6"></textarea><label for="cPr">Obras activas</label><textarea id="cPr" rows="6"></textarea><button class="pri">Guardar listas</button></form>
-        <form class="box" id="fPin"><h3>PIN de acceso a planta</h3><p>Si configuras un PIN, los operarios deberán ingresarlo para enviar remisiones. Déjalo vacío para desactivarlo.</p><input id="pinIn" inputmode="numeric" placeholder="Escribe el nuevo PIN" maxlength="20" autocomplete="off"><p id="pinEstado"></p><button class="pri">Guardar PIN</button></form>
+        <form class="box" id="fPin"><h3>PIN de acceso a planta</h3><p>Si configuras un PIN, los operarios deberán ingresarlo para enviar solicitudes. Déjalo vacío para desactivarlo.</p><input id="pinIn" inputmode="numeric" placeholder="Escribe el nuevo PIN" maxlength="20" autocomplete="off"><p id="pinEstado"></p><button class="pri">Guardar PIN</button></form>
         <div class="box"><h3>Código QR del portal</h3><p>Imprime este código y ubícalo en el taller para abrir directamente la página de solicitudes.</p><div id="qr"></div><p id="qrT" style="word-break:break-all"></p></div>
       </div>
     </section>

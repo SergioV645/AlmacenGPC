@@ -30,6 +30,7 @@ window.GPC_EXCEL = (() => {
     return hoja.replace(re, nueva);
   }
 
+  const M = v => String(v ?? '').toLocaleUpperCase('es-CO');   // todo en MAYÚSCULAS
   const fechaTxt = v => {
     if (!v) return '';
     const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00') : new Date(v);
@@ -51,17 +52,17 @@ window.GPC_EXCEL = (() => {
     let hoja = await zip.file(HOJA).async('string');
 
     hoja = celda(hoja, 'C5', fechaTxt(r.fecha || r.creada));
-    hoja = celda(hoja, 'C6', r.operario);
-    hoja = celda(hoja, 'C8', r.obra || '');
+    hoja = celda(hoja, 'C6', M(r.operario));
+    hoja = celda(hoja, 'C8', M(r.obra || ''));
 
     for (let k = 0; k < MAX; k++) {
       const l = lineas[k], fila = FILA_1 + k;
       let obs = l?.obs || '';
-      if (k === 0 && r.observaciones) obs = obs ? `${obs}. Obs. general: ${r.observaciones}` : `Obs. general: ${r.observaciones}`;
-      hoja = celda(hoja, 'B' + fila, l ? l.nombre : '');
+      if (k === 0 && r.observaciones) obs = obs ? `${obs}. OBS. GENERAL: ${r.observaciones}` : `OBS. GENERAL: ${r.observaciones}`;
+      hoja = celda(hoja, 'B' + fila, l ? M(l.nombre) : '');
       hoja = celda(hoja, 'F' + fila, l ? l.cant : '', true);
-      hoja = celda(hoja, 'G' + fila, l ? l.unidad : '');
-      hoja = celda(hoja, 'J' + fila, l ? obs : '');
+      hoja = celda(hoja, 'G' + fila, l ? M(l.unidad) : '');
+      hoja = celda(hoja, 'J' + fila, l ? M(obs) : '');
     }
     zip.file(HOJA, hoja);
 

@@ -32,7 +32,7 @@ main{padding:34px 0 56px}.hero{display:flex;align-items:flex-end;justify-content
 .linea-n{display:grid;place-items:center;width:28px;height:28px;margin-top:18px;border-radius:50%;background:var(--navy);color:#fff;font-size:12px;font-weight:800}
 .linea-campos{display:grid;grid-template-columns:82px 104px minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:8px}
 .slip .f{display:flex;flex-direction:column;gap:4px;margin:0;color:#5e6d80;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}.slip .f input,.slip .f select{width:100%;height:40px;padding:0 10px;border:1px solid #dce4ed;border-radius:9px;background:#fff;font-size:13px;color:var(--ink);text-transform:none;letter-spacing:0;font-weight:500;outline:none}.slip .f select{padding-right:4px}
-.slip .f input::placeholder{color:#b4bfcc}.slip .f .bad{border-color:var(--red);box-shadow:0 0 0 3px #fbe7e6}.f-obs{grid-column:1/-1}
+.slip input:not([type=date]):not([type=radio]):not(#pin),.slip textarea,.slip .f select{text-transform:uppercase}.slip input::placeholder,.slip textarea::placeholder{text-transform:none}.slip .f input::placeholder{color:#b4bfcc}.slip .f .bad{border-color:var(--red);box-shadow:0 0 0 3px #fbe7e6}.f-obs{grid-column:1/-1}
 .linea-prev{grid-column:2;margin:2px 0 0;font-size:12px;color:#718096}.linea-prev b{color:var(--navy)}
 .linea-x{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:8px;background:#f2f5f8;color:#8592a3;font-size:17px;line-height:1}.linea-x:hover{background:#fbe7e6;color:var(--red)}
 .add{width:100%;min-height:44px;border:1px dashed #b9cbe0;border-radius:12px;background:#f6f9fd;color:var(--blue);font-weight:800;font-size:13px}.add:hover{background:#edf4fb}.tope{margin:8px 0 0;color:var(--amber);font-size:12px;font-weight:700}
@@ -55,7 +55,6 @@ main{padding:34px 0 56px}.hero{display:flex;align-items:flex-end;justify-content
     </a>
     <nav class="tabs" id="tabs" aria-label="Secciones">
       <a href="#pedir" data-v="pedir">Solicitar material</a>
-      <a href="#prestamos" data-v="prestamos">Herramientas <span class="cnt" id="cPres"></span></a>
     </nav>
   </div>
 </header>
@@ -106,10 +105,6 @@ main{padding:34px 0 56px}.hero{display:flex;align-items:flex-end;justify-content
         </aside>
       </div>
       <datalist id="dlProd"></datalist><datalist id="dlEsp"></datalist><datalist id="dlMed"></datalist><datalist id="dlMat"></datalist>
-    </section>
-    <section id="v-prestamos" class="view" hidden>
-      <div class="hero"><div><div class="eyebrow">Control de herramientas</div><h1>Herramientas en préstamo</h1><p>Consulta qué herramientas están fuera del almacén y quién es el responsable.</p></div></div>
-      <div class="kardex scroll"><table class="tb stack" id="ptab"><thead><tr><th>Herramienta</th><th class="num">Cantidad</th><th>Responsable</th><th>Fecha de salida</th></tr></thead><tbody></tbody></table></div>
     </section>
   </div>
 </main>

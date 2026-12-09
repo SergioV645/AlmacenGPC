@@ -5,7 +5,7 @@
 // Se envía con la función crear_remisión() de la base.
 // =====================================================================
 {
-const { sb, $, $$, esc, fmt, ago, day, cnt, msg, errText, solCard, alCambiar } = GPC;
+const { sb, $, $$, esc, msg, errText, solCard, alCambiar } = GPC;
 
 const MAX_LINEAS = 13;   // igual que el formato de solicitud de material de la empresa
 const UNIDADES = ['und', 'lámina', 'tramo', 'm', 'kg', 'galón', 'cuñete', 'caja', 'par', 'rollo', 'bulto', 'juego'];
@@ -19,14 +19,14 @@ const SUG = {
   dlMat: ['Acero Inox 304', 'Acero Inox 430', 'Acero Inox satinado', 'Cold Rolled', 'Hot Rolled', 'Galvanizado', 'Aluminio', 'Hierro negro', 'Bronce']
 };
 
-const st = { sols: [], prest: [], cfg: { operarios: [], obras: [] }, pin: false };
+const st = { sols: [], cfg: { operarios: [], obras: [] }, pin: false };
 let lineas = [], enviando = false;
 
 const guardado = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const hoyISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
-const mayus = v => v ? v.charAt(0).toLocaleUpperCase('es') + v.slice(1) : v;
+const up = v => limpio(v).toLocaleUpperCase('es-CO');   // todo lo que se escribe va en MAYÚSCULAS
 const vacia = () => ({ cant: '', unidad: 'und', producto: '', espesor: '', medida: '', material: '', obs: '' });
 
 $('#op').value = guardado('gpc-op');
@@ -51,11 +51,11 @@ function view() {
 window.addEventListener('hashchange', view);
 
 // ---------- Líneas de material ----------
-const descripcion = l => [mayus(limpio(l.producto)), limpio(l.espesor), limpio(l.medida), limpio(l.material)].filter(Boolean).join(' ');
+const descripcion = l => [up(l.producto), up(l.espesor), up(l.medida), up(l.material)].filter(Boolean).join(' ');
 function previa(l) {
   const d = descripcion(l), c = limpio(l.cant);
   if (!d && !c) return 'Así queda: <span class="muted">empieza por la cantidad</span>';
-  return `Así queda: <b>${esc(c || '?')} ${esc(l.unidad || 'und')} · ${esc(d || '¿qué es?')}</b>`;
+  return `Así queda: <b>${esc(c || '?')} ${esc(up(l.unidad || 'und'))} · ${esc(d || '¿QUÉ ES?')}</b>`;
 }
 
 function renderLineas() {
@@ -87,11 +87,11 @@ $('#lineas').addEventListener('input', e => {
   box.querySelector('.linea-prev').innerHTML = previa(l);
   guardarBorrador();
 });
-$('#lineas').addEventListener('change', e => {   // al salir del campo: mayúscula inicial en "Qué es"
+$('#lineas').addEventListener('change', e => {   // al salir de un campo de texto: queda en MAYÚSCULAS
   const t = e.target, box = t.closest('.linea');
-  if (t.dataset.f !== 'producto' || !box) return;
+  if (!box || !t.dataset.f || t.tagName !== 'INPUT' || t.dataset.f === 'cant') return;
   const l = lineas[+box.dataset.k];
-  l.producto = mayus(limpio(t.value)); t.value = l.producto;
+  l[t.dataset.f] = up(t.value); t.value = l[t.dataset.f];
   box.querySelector('.linea-prev').innerHTML = previa(l);
   guardarBorrador();
 });
@@ -149,12 +149,8 @@ $('#pr').addEventListener('change', () => guardar('gpc-obra', $('#pr').value.tri
 function render() {
   $('#dlPr').innerHTML = (st.cfg.obras || []).map(o => `<option value="${esc(o)}">`).join('');
   $('#pinRow').hidden = !st.pin;
-  cnt('#cPres', st.prest.length);
   renderOperarios();
   renderMine();
-  $('#ptab tbody').innerHTML = st.prest.length
-    ? st.prest.map(p => `<tr><td><b>${esc(p.nombre)}</b></td><td class="num">${fmt(p.cantidad)}</td><td>${esc(p.operario)}</td><td>${day(p.salida)} <small class="muted">(${ago(p.salida)})</small></td></tr>`).join('')
-    : '<tr><td colspan="4" class="muted">Todas las herramientas están guardadas en el almacén.</td></tr>';
 }
 
 function renderMine() {
@@ -190,15 +186,15 @@ async function enviar() {
   enviando = true; $('#send').disabled = true;
   const { data: folio, error } = await sb.rpc('crear_remision', {
     p_pin: $('#pin').value.trim() || null,
-    p_operario: op,
-    p_obra: $('#pr').value.trim(),
-    p_observaciones: $('#nota').value.trim(),
+    p_operario: up(op),
+    p_obra: up($('#pr').value),
+    p_observaciones: up($('#nota').value),
     p_fecha: $('#fechaSol').value,
     p_lineas: usadas.map(({ l }) => ({
       cant: parseFloat(String(l.cant).replace(',', '.')),
-      unidad: l.unidad || 'und',
-      producto: mayus(limpio(l.producto)),
-      espesor: limpio(l.espesor), medida: limpio(l.medida), material: limpio(l.material), obs: limpio(l.obs)
+      unidad: up(l.unidad || 'und'),
+      producto: up(l.producto),
+      espesor: up(l.espesor), medida: up(l.medida), material: up(l.material), obs: up(l.obs)
     }))
   });
   enviando = false; $('#send').disabled = false;
@@ -213,15 +209,14 @@ async function enviar() {
 
 // ---------- Datos ----------
 async function cargar() {
-  const [so, pr, cf, pin] = await Promise.all([
+  const [so, cf, pin] = await Promise.all([
     sb.from('remisiones').select('folio,creada,fecha,operario,obra,estado,lineas,entregado,motivo').order('folio', { ascending: false }).limit(60),
-    sb.from('prestamos').select('id,salida,nombre,cantidad,operario').eq('devuelto', false).order('salida'),
     sb.from('config').select('operarios,obras').eq('id', 1).maybeSingle(),
     sb.rpc('pin_requerido')
   ]);
-  const err = so.error || pr.error || cf.error;
+  const err = so.error || cf.error;
   if (err) { msg('No se pudo cargar: ' + errText(err), true); return; }
-  st.sols = so.data; st.prest = pr.data;
+  st.sols = so.data;
   st.cfg = cf.data || { operarios: [], obras: [] };
   st.pin = !!pin.data;
   // El folio que se muestra es aproximado; el definitivo lo da la base al enviar
@@ -232,5 +227,5 @@ async function cargar() {
 view();
 renderLineas();
 if (!sb) { GPC.avisoSinConfigurar(); }
-else { render(); cargar(); alCambiar('operario', ['remisiones', 'prestamos'], cargar); }
+else { render(); cargar(); alCambiar('operario', ['remisiones'], cargar); }
 }

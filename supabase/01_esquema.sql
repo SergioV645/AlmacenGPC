@@ -167,7 +167,7 @@ create or replace function public.pin_requerido()
 returns boolean language sql stable security definer set search_path = public
 as $$ select coalesce(length(pin_planta) > 0, false) from public.secreto where id = 1; $$;
 
--- Operario: crear solicitud.
+-- Operario: crear solicitud. Todo lo que escribe el operario se guarda en MAYÚSCULAS.
 -- Cada línea de p_lineas es una de dos cosas:
 --   a) Material escrito por el operario, en este orden:
 --      {"cant": 15, "unidad": "und", "producto": "Lámina", "espesor": "5/16",
@@ -208,7 +208,7 @@ begin
     if v_cant is null or v_cant <= 0 or v_cant > 100000 then
       raise exception 'Cantidad no válida' using errcode = 'P0001';
     end if;
-    v_obs := nullif(left(trim(coalesce(v_el ->> 'obs', '')), 200), '');
+    v_obs := upper(nullif(left(trim(coalesce(v_el ->> 'obs', '')), 200), ''));
 
     if coalesce(v_el ->> 'id', '') <> '' then
       select * into v_it from public.items where id = v_el ->> 'id' and activo;
@@ -218,14 +218,14 @@ begin
       v_lineas := v_lineas || jsonb_build_object(
         'id', v_it.id, 'sku', v_it.sku, 'nombre', v_it.nombre, 'unidad', v_it.unidad, 'cat', v_it.cat, 'cant', v_cant, 'obs', v_obs);
     else
-      v_prod := left(regexp_replace(trim(coalesce(v_el ->> 'producto', '')), '\s+', ' ', 'g'), 60);
+      v_prod := upper(left(regexp_replace(trim(coalesce(v_el ->> 'producto', '')), '\s+', ' ', 'g'), 60));
       if v_prod = '' then
         raise exception 'Falta decir qué material es' using errcode = 'P0001';
       end if;
-      v_esp := left(regexp_replace(trim(coalesce(v_el ->> 'espesor', '')), '\s+', ' ', 'g'), 40);
-      v_med := left(regexp_replace(trim(coalesce(v_el ->> 'medida', '')), '\s+', ' ', 'g'), 40);
-      v_mat := left(regexp_replace(trim(coalesce(v_el ->> 'material', '')), '\s+', ' ', 'g'), 60);
-      v_uni := coalesce(nullif(left(trim(coalesce(v_el ->> 'unidad', '')), 30), ''), 'und');
+      v_esp := upper(left(regexp_replace(trim(coalesce(v_el ->> 'espesor', '')), '\s+', ' ', 'g'), 40));
+      v_med := upper(left(regexp_replace(trim(coalesce(v_el ->> 'medida', '')), '\s+', ' ', 'g'), 40));
+      v_mat := upper(left(regexp_replace(trim(coalesce(v_el ->> 'material', '')), '\s+', ' ', 'g'), 60));
+      v_uni := upper(coalesce(nullif(left(trim(coalesce(v_el ->> 'unidad', '')), 30), ''), 'und'));
       v_nombre := regexp_replace(concat_ws(' ', v_prod, nullif(v_esp, ''), nullif(v_med, ''), nullif(v_mat, '')), '\s+', ' ', 'g');
       v_lineas := v_lineas || jsonb_build_object(
         'nombre', v_nombre, 'unidad', v_uni, 'cant', v_cant,
@@ -234,8 +234,8 @@ begin
   end loop;
 
   insert into public.remisiones (operario, obra, observaciones, lineas, fecha)
-  values (left(trim(p_operario), 80), nullif(left(trim(coalesce(p_obra, '')), 120), ''),
-          nullif(left(trim(coalesce(p_observaciones, '')), 500), ''), v_lineas, coalesce(p_fecha, v_hoy))
+  values (upper(left(trim(p_operario), 80)), upper(nullif(left(trim(coalesce(p_obra, '')), 120), '')),
+          upper(nullif(left(trim(coalesce(p_observaciones, '')), 500), '')), v_lineas, coalesce(p_fecha, v_hoy))
   returning folio into v_folio;
   return v_folio;
 end;
@@ -371,6 +371,33 @@ begin
 end;
 $$;
 
+-- Admin: borrar una solicitud (por ejemplo, las de prueba). Deshace todo lo que hizo:
+-- si ya se había despachado, devuelve al stock lo que se descontó de materiales del
+-- inventario, quita la devolución de herramientas si la hubo, y borra sus movimientos
+-- de kardex y préstamos. No se puede deshacer.
+create or replace function public.eliminar_remision(p_folio bigint)
+returns void language plpgsql security definer set search_path = public
+as $$
+declare v_m public.movimientos;
+begin
+  if not public.es_admin() then raise exception 'Solo el administrador' using errcode = '42501'; end if;
+  perform 1 from public.remisiones where folio = p_folio for update;
+  if not found then raise exception 'La solicitud no existe o ya se borró' using errcode = 'P0001'; end if;
+
+  for v_m in select * from public.movimientos where folio = p_folio and item_id is not null and stock_despues is not null loop
+    if v_m.tipo = 'salida' then
+      update public.items set stock = stock + v_m.cantidad where id = v_m.item_id and stock is not null;
+    elsif v_m.tipo = 'devolucion' then
+      update public.items set stock = greatest(0, stock - v_m.cantidad) where id = v_m.item_id and stock is not null;
+    end if;
+  end loop;
+
+  delete from public.movimientos where folio = p_folio;
+  delete from public.prestamos where folio = p_folio;
+  delete from public.remisiones where folio = p_folio;
+end;
+$$;
+
 -- Quién puede llamar qué
 revoke all on function public.crear_remision(text, text, text, text, jsonb, date) from public;
 revoke all on function public.despachar(bigint, jsonb) from public;
@@ -379,6 +406,7 @@ revoke all on function public.devolver(bigint) from public;
 revoke all on function public.registrar_entrada(text, numeric, text) from public;
 revoke all on function public.ajustar_stock(text, numeric) from public;
 revoke all on function public.cambiar_pin(text) from public;
+revoke all on function public.eliminar_remision(bigint) from public;
 grant execute on function public.pin_requerido() to anon, authenticated;
 grant execute on function public.crear_remision(text, text, text, text, jsonb, date) to anon, authenticated;
 grant execute on function public.despachar(bigint, jsonb) to authenticated;
@@ -387,6 +415,7 @@ grant execute on function public.devolver(bigint) to authenticated;
 grant execute on function public.registrar_entrada(text, numeric, text) to authenticated;
 grant execute on function public.ajustar_stock(text, numeric) to authenticated;
 grant execute on function public.cambiar_pin(text) to authenticated;
+grant execute on function public.eliminar_remision(bigint) to authenticated;
 
 -- Tiempo real: el panel ve llegar las remisiones sin recargar
 do $$
