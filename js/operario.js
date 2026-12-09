@@ -55,7 +55,7 @@ function binHTML(i) {
 
 function render() {
   const { items, sols, prest, cfg } = st;
-  $('#dlOp').innerHTML = cfg.operarios.map(o => `<option value="${esc(o)}">`).join('');
+  renderOperarios();
   $('#dlPr').innerHTML = cfg.obras.map(o => `<option value="${esc(o)}">`).join('');
   $('#pinRow').hidden = !st.pin;
   cnt('#cPres', prest.length);
@@ -83,6 +83,33 @@ function render() {
     ? prest.map(p => `<tr><td><b>${esc(p.nombre)}</b></td><td class="num">${fmt(p.cantidad)}</td><td>${esc(p.operario)}</td><td>${day(p.salida)} <small class="muted">(${ago(p.salida)})</small></td></tr>`).join('')
     : '<tr><td colspan="4" class="muted">Todas las herramientas están guardadas en el almacén.</td></tr>';
 }
+
+// Lista de operarios (una sola opción). Los nombres vienen de Ajustes → Operarios en el panel.
+// Si la lista está vacía, queda el campo de texto para escribir el nombre.
+let opKey = null;
+function renderOperarios() {
+  const lista = [...new Set((st.cfg.operarios || []).map(n => String(n).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const key = lista.join('|');
+  if (key === opKey) return;           // solo se repinta si la lista cambió
+  opKey = key;
+  const hay = lista.length > 0;
+  $('#opList').hidden = !hay;
+  $('#op').hidden = hay;
+  $('#opLbl').htmlFor = hay ? '' : 'op';
+  if (!hay) return;
+  if (!lista.includes($('#op').value.trim())) $('#op').value = '';   // el nombre guardado ya no está en la lista
+  const actual = $('#op').value.trim();
+  $('#opList').innerHTML = lista.map(n => `<label class="who-opt${n === actual ? ' on' : ''}"><input type="radio" name="operario" value="${esc(n)}"${n === actual ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('');
+  $('#opList .on')?.scrollIntoView({ block: 'nearest' });
+}
+$('#opList').addEventListener('change', e => {
+  if (e.target.name !== 'operario') return;
+  $('#op').value = e.target.value;
+  $$('#opList .who-opt').forEach(l => l.classList.toggle('on', l.contains(e.target)));
+  guardar('gpc-op', e.target.value);
+  // Un momento después, para que la página no se mueva justo cuando tocan "Enviar"
+  setTimeout(renderMine, 400);
+});
 
 // Remisiones del operario (se repinta sola al cambiar el nombre, sin tocar la estantería)
 function renderMine() {
@@ -144,7 +171,10 @@ async function enviar() {
   if (enviando) return;
   const op = $('#op').value.trim();
   const ks = Object.keys(cart).filter(k => cart[k] > 0);
-  if (!op) { $('#op').focus(); return msg('Escribe tu nombre en la remisión para saber quién solicita.'); }
+  if (!op) {
+    if ($('#op').hidden) { $('#opList').scrollIntoView({ block: 'center' }); return msg('Selecciona tu nombre en la lista para saber quién solicita.'); }
+    $('#op').focus(); return msg('Escribe tu nombre en la remisión para saber quién solicita.');
+  }
   if (!ks.length) return msg('La remisión está vacía. Agrega al menos un ítem de la estantería.');
   if (st.pin && !$('#pin').value.trim()) { $('#pin').focus(); return msg('Escribe el PIN de planta. Pídeselo al encargado.'); }
   enviando = true; $('#send').disabled = true;
