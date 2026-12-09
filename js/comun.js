@@ -85,7 +85,7 @@ window.GPC = (() => {
   function alCambiar(nombre, tablas, fn) {
     let t = null;
     const go = () => { clearTimeout(t); t = setTimeout(fn, 250); };
-    if (sb) {
+    if (sb && tablas.length) {
       let ch = sb.channel('gpc-' + nombre);
       tablas.forEach(tabla => { ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: tabla }, go); });
       ch.subscribe();
