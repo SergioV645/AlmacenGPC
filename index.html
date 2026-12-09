@@ -51,11 +51,8 @@ main{padding:34px 0 56px}.hero{display:flex;align-items:flex-end;justify-content
   <div class="wrap topbar-in">
     <a class="brand" href="index.html" aria-label="Almacén GPC, inicio">
       <img class="brand-logo" src="img/logo-gpc.png" alt="Grupo Plus Colombia" width="865" height="299">
-      <span class="brand-txt"><span class="app-name">Almacén GPC</span><span class="app-sub">Centro de solicitudes de materiales</span></span>
+      <span class="brand-txt"><span class="app-name">Almacén GPC</span><span class="app-sub">Centro de solicitud de material</span></span>
     </a>
-    <nav class="tabs" id="tabs" aria-label="Secciones">
-      <a href="#pedir" data-v="pedir">Solicitar material</a>
-    </nav>
   </div>
 </header>
 <main>
@@ -63,7 +60,7 @@ main{padding:34px 0 56px}.hero{display:flex;align-items:flex-end;justify-content
     <div id="msg" role="status"></div>
     <section id="v-pedir" class="view">
       <div class="hero">
-        <div><div class="eyebrow">Portal de planta · Grupo Plus Colombia</div><h1>¿Qué necesitas hoy?</h1><p>Llena tu solicitud y envíala a bodega. Bodega la revisa y te despacha.</p></div>
+        <div><div class="eyebrow">Portal de planta · Grupo Plus Colombia</div><h1>Material a pedir</h1><p>Llenar tu solicitud *Completa*. Bodega revisa y despacha.</p></div>
         <div class="hero-mark">● &nbsp; Solicitudes directas a bodega</div>
       </div>
       <div class="pgrid">
@@ -96,7 +93,7 @@ main{padding:34px 0 56px}.hero{display:flex;align-items:flex-end;justify-content
             <p class="tope" id="tope" hidden>Máximo 13 materiales por solicitud, igual que el formato. Si necesitas más, envía otra solicitud.</p>
 
             <label for="nota">Observaciones generales</label>
-            <textarea id="nota" placeholder="Ej. Material urgente para mantenimiento de la nave 2" maxlength="500"></textarea>
+            <textarea id="nota" placeholder="Ej. Material urgente para X proyecto" maxlength="500"></textarea>
             <div class="slip-actions"><button class="pri" id="send">Enviar solicitud</button><button type="button" id="clearCart" title="Vaciar solicitud">Vaciar</button></div>
           </div>
         </form>
