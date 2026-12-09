@@ -76,6 +76,7 @@ function renderLineas() {
     </div>`).join('');
   $('#addLinea').hidden = lineas.length >= MAX_LINEAS;
   $('#tope').hidden = lineas.length < MAX_LINEAS;
+  programarFormato();
 }
 
 $('#lineas').addEventListener('input', e => {
@@ -118,6 +119,45 @@ $('#lineas').addEventListener('keydown', e => {
   (campos[i + 1] || $('#addLinea')).focus();
 });
 
+// ---------- Vista previa del formato (igual al Excel que descarga bodega) ----------
+const fechaFormato = v => { if (!v) return ''; const [y, m, d] = v.split('-'); return `${d}/${m}/${y}`; };
+let previaPendiente = false;
+function programarFormato() {
+  if (previaPendiente) return;
+  previaPendiente = true;
+  requestAnimationFrame(() => { previaPendiente = false; renderFormato(); });
+}
+function renderFormato() {
+  const usadas = lineas.filter(l => [l.cant, l.producto, l.espesor, l.medida, l.material, l.obs].some(v => limpio(v)));
+  const general = up($('#nota').value);
+  const filas = Array.from({ length: MAX_LINEAS }, (_, k) => {
+    const l = usadas[k];
+    let obs = l ? up(l.obs) : '';
+    if (k === 0 && general) obs = obs ? `${obs}. OBS. GENERAL: ${general}` : `OBS. GENERAL: ${general}`;
+    if (!l) return `<tr class="fx-vacia"><td class="fx-n">${k + 1}</td><td class="fx-desc">·</td><td>·</td><td>·</td><td></td><td>${esc(obs)}</td><td></td></tr>`;
+    return `<tr><td class="fx-n">${k + 1}</td><td class="fx-desc">${esc(descripcion(l))}</td><td>${esc(limpio(l.cant))}</td><td>${esc(up(l.unidad || 'und'))}</td><td></td><td>${esc(obs)}</td><td></td></tr>`;
+  }).join('');
+  $('#formato').innerHTML = `
+    <table class="fx-top">
+      <tr><td class="fx-logo" rowspan="2"><img src="img/logo-gpc.png" alt="Grupo Plus Colombia"></td><td class="fx-tit">FORMATO DE SOLICITUD DE MATERIAL</td><td class="fx-meta">FECHA 19/05/2025</td></tr>
+      <tr><td>GESTIÓN DE COMPRAS</td><td class="fx-meta">VERSION 01<br>CODIGO:</td></tr>
+    </table>
+    <div class="fx-datos">
+      <div><b>Fecha de Solicitud:</b><span>${esc(fechaFormato($('#fechaSol').value))}</span></div>
+      <div><b>Nombre del Solicitante:</b><span>${esc(up($('#op').value))}</span></div>
+      <div><b>Area:</b><span></span></div>
+      <div><b>Proyecto:</b><span>${esc(up($('#pr').value))}</span></div>
+    </div>
+    <table class="fx-tabla">
+      <colgroup><col class="c-n"><col class="c-desc"><col class="c-cant"><col class="c-uni"><col class="c-prov"><col class="c-obs"><col class="c-firma"></colgroup>
+      <tr><th>ITEM</th><th>DESCRIPCIÓN DE MATERIAL</th><th>CANTIDAD</th><th>UNIDAD</th><th>PROVEEDOR</th><th>OBSERVACION</th><th>FIRMA</th></tr>
+      ${filas}
+    </table>
+    <table class="fx-firmas"><tr><td>Firma del Solicitante :</td><td>Firma de Aprobación:</td></tr></table>`;
+}
+$('#fSol').addEventListener('input', programarFormato);
+$('#fSol').addEventListener('change', programarFormato);
+
 // ---------- Lista de operarios (una sola opción, desde Ajustes → Operarios) ----------
 let opKey = null;
 function renderOperarios() {
@@ -138,6 +178,7 @@ function renderOperarios() {
 $('#opList').addEventListener('change', e => {
   if (e.target.name !== 'operario') return;
   $('#op').value = e.target.value;
+  programarFormato();
   $$('#opList .who-opt').forEach(l => l.classList.toggle('on', l.contains(e.target)));
   guardar('gpc-op', e.target.value);
   setTimeout(renderMine, 400);   // un momento después, para que la página no se mueva al tocar "Enviar"
@@ -151,6 +192,7 @@ function render() {
   $('#pinRow').hidden = !st.pin;
   renderOperarios();
   renderMine();
+  programarFormato();
 }
 
 function renderMine() {
