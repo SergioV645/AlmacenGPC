@@ -1,8 +1,10 @@
 // =====================================================================
-// Almacén GPC · Página del operario (sin login)
-// La solicitud es lo principal: nombre, obra, fecha y materiales escritos
-// en un orden fijo (cantidad, unidad, qué es, espesor, medida, material).
-// Se envía con la función crear_remisión() de la base.
+// Almacén GPC · Página del operario
+// Cada operario entra con su ID y contraseña (la primera es temporal y se
+// cambia al primer ingreso) y queda con la sesión abierta en su celular.
+// La solicitud es lo principal: obra, fecha y materiales escritos en un orden
+// fijo (cantidad, unidad, qué es, espesor, medida, material). Se envía con la
+// función crear_remision() de la base, usando el token de la sesión.
 // =====================================================================
 {
 const { sb, $, $$, esc, msg, errText, solCard, alCambiar } = GPC;
@@ -14,13 +16,13 @@ const SUG = {
   dlProd: ['Lámina', 'Tubo cuadrado', 'Tubo rectangular', 'Tubo redondo', 'Ángulo', 'Platina', 'Varilla lisa', 'Varilla corrugada', 'Perfil', 'Canal', 'Malla',
            'Tornillo', 'Tuerca', 'Arandela', 'Remache', 'Disco de corte', 'Disco de desbaste', 'Soldadura', 'Electrodo', 'Pegante PL', 'Pegante Carpincol',
            'Pintura', 'Anticorrosivo', 'Thinner', 'Lija', 'Tapabocas', 'Guantes'],
-  dlEsp: ['Cal 24', 'Cal 22', 'Cal 20', 'Cal 18', 'Cal 16', 'Cal 14', 'Cal 12', '1/16', '1/8', '3/16', '1/4', '5/16', '3/8', '1/2', '5/8', '3/4'],
+  dlEsp: ['24', '22', '20', '18', '16', '14', '12', '1/16', '1/8', '3/16', '1/4', '5/16', '3/8', '1/2', '5/8', '3/4'],   // solo números (calibre o fracción)
   dlMed: ['4x8', '4x10', '5x10', '1x1', '1x2', '2x2', '1 1/2x1 1/2', '2x4', '6 m', '3 m'],
   dlMat: ['Acero Inox 304', 'Acero Inox 430', 'Acero Inox satinado', 'Cold Rolled', 'Hot Rolled', 'Galvanizado', 'Aluminio', 'Hierro negro', 'Bronce']
 };
 
-const st = { sols: [], cfg: { operarios: [], obras: [] }, pin: false };
-let lineas = [], enviando = false;
+const st = { sols: [], obras: [], yo: null };   // yo = {id, nombre} del operario con sesión
+let lineas = [], enviando = false, iniciado = false;
 
 const guardado = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -29,26 +31,46 @@ const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const up = v => limpio(v).toLocaleUpperCase('es-CO');   // todo lo que se escribe va en MAYÚSCULAS
 const vacia = () => ({ cant: '', unidad: 'und', producto: '', espesor: '', medida: '', material: '', obs: '' });
 
-$('#op').value = guardado('gpc-op');
 $('#pr').value = guardado('gpc-obra');
-$('#pin').value = guardado('gpc-pin');
 $('#fechaSol').value = hoyISO();
 $('#fecha').textContent = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 Object.entries(SUG).forEach(([id, vals]) => { $('#' + id).innerHTML = vals.map(v => `<option value="${esc(v)}">`).join(''); });
+
+try { localStorage.removeItem('gpc-op'); localStorage.removeItem('gpc-pin'); } catch (e) {}
+const TOKEN = 'gpc-token';
+const token = () => guardado(TOKEN);
+
+// Solo números en Cantidad; solo números y fracciones en Espesor o calibre (ej. 5/16, 18, 1 1/2)
+const SOLO = {
+  cant: v => v.replace(/[^0-9.,]/g, '').replace(/^([^.,]*[.,])(.*)$/, (m, a, b) => a + b.replace(/[.,]/g, '')),
+  espesor: v => v.replace(/[^0-9 ./,]/g, '').replace(/^[^0-9]+/, '')
+};
+const ESP_OK = v => !limpio(v) || /^[0-9][0-9 ./,]*$/.test(limpio(v));
 
 // Borrador: si recargan la página no pierden lo que llevaban escrito
 try { const b = JSON.parse(sessionStorage.getItem('gpc-borrador') || 'null'); if (Array.isArray(b) && b.length) lineas = b.slice(0, MAX_LINEAS); } catch (e) {}
 if (!lineas.length) lineas = [vacia()];
 const guardarBorrador = () => { try { sessionStorage.setItem('gpc-borrador', JSON.stringify(lineas)); } catch (e) {} };
 
-// ---------- Navegación ----------
-function view() {
-  let v = (location.hash || '#pedir').slice(1);
-  if (!$('#v-' + v)) v = 'pedir';
+// ---------- Pantallas: ingreso, cambio de contraseña, solicitud ----------
+function pantalla(v) {
   $$('.view').forEach(s => s.hidden = s.id !== 'v-' + v);
-  $$('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  $('#yo').hidden = v === 'ingreso' || !st.yo;
+  if (st.yo) {
+    $('#yoNombre').textContent = st.yo.nombre; $('#yoId').textContent = st.yo.id;
+    $('#opNombre').textContent = st.yo.nombre; $('#opId').textContent = st.yo.id;
+  }
+  window.scrollTo(0, 0);
 }
-window.addEventListener('hashchange', view);
+function cerrarSesion(aviso) {
+  try { localStorage.removeItem(TOKEN); } catch (e) {}
+  st.yo = null; st.sols = [];
+  $('#iClave').value = '';
+  pantalla('ingreso');
+  if (aviso) msg(aviso, true);
+}
+// Si la base dice que la sesión ya no sirve (clave restablecida, operario desactivado…)
+const sesionVencida = err => /sesión se cerró|cambia tu contraseña/i.test(err?.message || '');
 
 // ---------- Líneas de material ----------
 const descripcion = l => [up(l.producto), up(l.espesor), up(l.medida), up(l.material)].filter(Boolean).join(' ');
@@ -66,7 +88,7 @@ function renderLineas() {
         <label class="f f-cant">Cantidad<input data-f="cant" inputmode="decimal" placeholder="${k ? '' : 'Ej. 15'}" value="${esc(l.cant)}"></label>
         <label class="f f-uni">Unidad<select data-f="unidad">${UNIDADES.map(u => `<option${u === l.unidad ? ' selected' : ''}>${u}</option>`).join('')}</select></label>
         <label class="f f-prod">Qué es<input data-f="producto" list="dlProd" placeholder="${k ? '' : 'Ej. Lámina'}" maxlength="60" value="${esc(l.producto)}"></label>
-        <label class="f f-esp">Espesor o calibre<input data-f="espesor" list="dlEsp" placeholder="${k ? 'Opcional' : 'Ej. 5/16'}" maxlength="40" value="${esc(l.espesor)}"></label>
+        <label class="f f-esp">Espesor o calibre<input data-f="espesor" list="dlEsp" inputmode="decimal" placeholder="${k ? 'Opcional' : 'Ej. 5/16 o 18'}" maxlength="40" value="${esc(l.espesor)}"></label>
         <label class="f f-med">Medida<input data-f="medida" list="dlMed" placeholder="${k ? 'Opcional' : 'Ej. 4x8'}" maxlength="40" value="${esc(l.medida)}"></label>
         <label class="f f-mat">Material<input data-f="material" list="dlMat" placeholder="${k ? 'Opcional' : 'Ej. Acero Inox'}" maxlength="60" value="${esc(l.material)}"></label>
         <label class="f f-obs">Observación (opcional)<input data-f="obs" placeholder="${k ? '' : 'Ej. cortar a 1 m'}" maxlength="200" value="${esc(l.obs)}"></label>
@@ -83,6 +105,7 @@ $('#lineas').addEventListener('input', e => {
   const t = e.target, box = t.closest('.linea');
   if (!t.dataset.f || !box) return;
   const l = lineas[+box.dataset.k];
+  if (SOLO[t.dataset.f]) { const v = SOLO[t.dataset.f](t.value); if (v !== t.value) t.value = v; }
   l[t.dataset.f] = t.value;
   t.classList.remove('bad');
   box.querySelector('.linea-prev').innerHTML = previa(l);
@@ -144,7 +167,7 @@ function renderFormato() {
     </table>
     <div class="fx-datos">
       <div><b>Fecha de Solicitud:</b><span>${esc(fechaFormato($('#fechaSol').value))}</span></div>
-      <div><b>Nombre del Solicitante:</b><span>${esc(up($('#op').value))}</span></div>
+      <div><b>Nombre del Solicitante:</b><span>${esc(up(st.yo?.nombre || ''))}</span></div>
       <div><b>Area:</b><span></span></div>
       <div><b>Proyecto:</b><span>${esc(up($('#pr').value))}</span></div>
     </div>
@@ -158,58 +181,25 @@ function renderFormato() {
 $('#fSol').addEventListener('input', programarFormato);
 $('#fSol').addEventListener('change', programarFormato);
 
-// ---------- Lista de operarios (una sola opción, desde Ajustes → Operarios) ----------
-let opKey = null;
-function renderOperarios() {
-  const lista = [...new Set((st.cfg.operarios || []).map(n => String(n).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-  const key = lista.join('|');
-  if (key === opKey) return;
-  opKey = key;
-  const hay = lista.length > 0;
-  $('#opList').hidden = !hay;
-  $('#op').hidden = hay;
-  $('#opLbl').htmlFor = hay ? '' : 'op';
-  if (!hay) return;
-  if (!lista.includes($('#op').value.trim())) $('#op').value = '';
-  const actual = $('#op').value.trim();
-  $('#opList').innerHTML = lista.map(n => `<label class="who-opt${n === actual ? ' on' : ''}"><input type="radio" name="operario" value="${esc(n)}"${n === actual ? ' checked' : ''}><span>${esc(n)}</span></label>`).join('');
-  $('#opList .on')?.scrollIntoView({ block: 'nearest' });
-}
-$('#opList').addEventListener('change', e => {
-  if (e.target.name !== 'operario') return;
-  $('#op').value = e.target.value;
-  programarFormato();
-  $$('#opList .who-opt').forEach(l => l.classList.toggle('on', l.contains(e.target)));
-  guardar('gpc-op', e.target.value);
-  setTimeout(renderMine, 400);   // un momento después, para que la página no se mueva al tocar "Enviar"
-});
-$('#op').addEventListener('change', () => { guardar('gpc-op', $('#op').value.trim()); setTimeout(renderMine, 400); });
 $('#pr').addEventListener('change', () => guardar('gpc-obra', $('#pr').value.trim()));
 
 // ---------- Pintar ----------
 function render() {
-  $('#dlPr').innerHTML = (st.cfg.obras || []).map(o => `<option value="${esc(o)}">`).join('');
-  $('#pinRow').hidden = !st.pin;
-  renderOperarios();
+  $('#dlPr').innerHTML = st.obras.map(o => `<option value="${esc(o)}">`).join('');
   renderMine();
   programarFormato();
 }
 
 function renderMine() {
-  const me = $('#op').value.trim().toLowerCase();
-  const mine = st.sols.filter(s => !me || String(s.operario).toLowerCase() === me).slice(0, 10);
-  $('#mineT').textContent = me ? `Solicitudes de ${$('#op').value.trim()}` : 'Estado de solicitudes recientes';
+  const mine = st.sols.slice(0, 10);
+  $('#mineT').textContent = 'Tus solicitudes';
   $('#mineL').innerHTML = mine.length ? mine.map(solCard).join('') : '<p class="empty">Cuando envíes una solicitud, aquí verás si ya la despacharon.</p>';
 }
 
 // ---------- Enviar ----------
 async function enviar() {
   if (enviando) return;
-  const op = $('#op').value.trim();
-  if (!op) {
-    if ($('#op').hidden) { $('#opList').scrollIntoView({ block: 'center' }); return msg('Selecciona tu nombre en la lista para saber quién solicita.'); }
-    $('#op').focus(); return msg('Escribe tu nombre para saber quién solicita.');
-  }
+  if (!st.yo) return cerrarSesion('Ingresa con tu ID y contraseña para pedir.');
   if (!$('#fechaSol').value) { $('#fechaSol').focus(); return msg('Pon la fecha de la solicitud.'); }
 
   // Las líneas totalmente vacías se ignoran; las demás deben tener cantidad y "qué es"
@@ -221,14 +211,13 @@ async function enviar() {
     const c = parseFloat(String(l.cant).replace(',', '.'));
     if (!(c > 0)) { box.querySelector('[data-f="cant"]').classList.add('bad'); primero = primero || box.querySelector('[data-f="cant"]'); }
     if (!limpio(l.producto)) { box.querySelector('[data-f="producto"]').classList.add('bad'); primero = primero || box.querySelector('[data-f="producto"]'); }
+    if (!ESP_OK(l.espesor)) { box.querySelector('[data-f="espesor"]').classList.add('bad'); primero = primero || box.querySelector('[data-f="espesor"]'); }
   });
-  if (primero) { primero.focus(); return msg('Revisa lo marcado en rojo: cada material necesita la cantidad y qué es.'); }
-  if (st.pin && !$('#pin').value.trim()) { $('#pin').focus(); return msg('Escribe el PIN de planta. Pídeselo al encargado.'); }
+  if (primero) { primero.focus(); return msg('Revisa lo marcado en rojo: cada material necesita la cantidad (solo números) y qué es. El espesor o calibre solo lleva números, como 5/16 o 18.'); }
 
   enviando = true; $('#send').disabled = true;
   const { data: folio, error } = await sb.rpc('crear_remision', {
-    p_pin: $('#pin').value.trim() || null,
-    p_operario: up(op),
+    p_token: token(),
     p_obra: up($('#pr').value),
     p_observaciones: up($('#nota').value),
     p_fecha: $('#fechaSol').value,
@@ -240,34 +229,110 @@ async function enviar() {
     }))
   });
   enviando = false; $('#send').disabled = false;
-  if (error) return msg('No se envió: ' + errText(error), true);
-  guardar('gpc-op', op); guardar('gpc-obra', $('#pr').value.trim()); guardar('gpc-pin', $('#pin').value.trim());
+  if (error) return sesionVencida(error) ? cerrarSesion(errText(error)) : msg('No se envió: ' + errText(error), true);
+  guardar('gpc-obra', $('#pr').value.trim());
   lineas = [vacia()]; $('#nota').value = ''; $('#fechaSol').value = hoyISO();
   renderLineas(); guardarBorrador();
-  msg(`Solicitud #${GPC.pad(folio)} enviada a bodega. En "Estado de solicitudes" ves cuando la despachen.`);
+  msg(`Solicitud #${GPC.pad(folio)} enviada a bodega. En "Tus solicitudes" ves cuando la despachen.`);
   window.scrollTo({ top: 0, behavior: 'smooth' });
   cargar();
 }
 
 // ---------- Datos ----------
 async function cargar() {
-  const [so, cf, pin] = await Promise.all([
-    sb.from('remisiones').select('folio,creada,fecha,operario,obra,estado,lineas,entregado,motivo').order('folio', { ascending: false }).limit(60),
-    sb.from('config').select('operarios,obras').eq('id', 1).maybeSingle(),
-    sb.rpc('pin_requerido')
+  if (!st.yo) return;
+  const [so, cf] = await Promise.all([
+    sb.rpc('op_mis_solicitudes', { p_token: token() }),
+    sb.from('config').select('obras').eq('id', 1).maybeSingle()
   ]);
-  const err = so.error || cf.error;
-  if (err) { msg('No se pudo cargar: ' + errText(err), true); return; }
-  st.sols = so.data;
-  st.cfg = cf.data || { operarios: [], obras: [] };
-  st.pin = !!pin.data;
-  // El folio que se muestra es aproximado; el definitivo lo da la base al enviar
-  $('#folioNum').textContent = 'N° ' + GPC.pad((st.sols[0]?.folio || 0) + 1);
+  if (so.error) return sesionVencida(so.error) ? cerrarSesion(errText(so.error)) : msg('No se pudo cargar: ' + errText(so.error), true);
+  st.sols = so.data || [];
+  st.obras = cf.data?.obras || [];
   render();
 }
 
-view();
+// ---------- Ingreso ----------
+async function entrarConSesion(datos) {
+  st.yo = { id: datos.id, nombre: datos.nombre };
+  if (datos.debe_cambiar) return pedirClaveNueva(true);
+  pantalla('pedir');
+  renderLineas();
+  await cargar();
+  if (!iniciado) { iniciado = true; alCambiar('operario', [], cargar); }
+}
+
+$('#iId').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, ''); });
+$('#fIngreso').addEventListener('submit', async e => {
+  e.preventDefault();
+  const id = $('#iId').value.trim(), clave = $('#iClave').value;
+  if (!id || !clave) return msg('Escribe tu ID y tu contraseña.');
+  $('#iBtn').disabled = true;
+  const { data, error } = await sb.rpc('op_login', { p_id: id, p_clave: clave });
+  $('#iBtn').disabled = false;
+  if (error) return msg('No se pudo ingresar: ' + errText(error), true);
+  if (!data?.ok) { $('#iClave').value = ''; $('#iClave').focus(); return msg(data?.error || 'ID o contraseña incorrectos.', true); }
+  guardar(TOKEN, data.token);
+  guardar('gpc-ultimo-id', id);
+  msg('');
+  $('#cActual').value = clave;   // en el primer ingreso no se la volvemos a pedir
+  entrarConSesion(data);
+});
+
+// ---------- Cambio de contraseña ----------
+let claveObligatoria = false;
+function pedirClaveNueva(obligatoria) {
+  claveObligatoria = obligatoria;
+  $('#cTitulo').textContent = obligatoria ? 'Crea tu contraseña' : 'Cambiar contraseña';
+  $('#cTexto').textContent = obligatoria
+    ? 'Es tu primer ingreso. Cambia la clave temporal por una tuya de mínimo 6 caracteres. No la compartas.'
+    : 'Escribe tu contraseña actual y la nueva (mínimo 6 caracteres).';
+  $('#cActualRow').hidden = obligatoria && !!$('#cActual').value;
+  $('#cCancelar').hidden = obligatoria;
+  if (!obligatoria) $('#cActual').value = '';
+  $('#cNueva').value = ''; $('#cNueva2').value = '';
+  pantalla('clave');
+  ($('#cActualRow').hidden ? $('#cNueva') : $('#cActual')).focus();
+}
+$('#cambiarClave').addEventListener('click', () => pedirClaveNueva(false));
+$('#cCancelar').addEventListener('click', () => pantalla('pedir'));
+$('#fClave').addEventListener('submit', async e => {
+  e.preventDefault();
+  const actual = $('#cActual').value, nueva = $('#cNueva').value, nueva2 = $('#cNueva2').value;
+  if (!actual) { $('#cActualRow').hidden = false; $('#cActual').focus(); return msg('Escribe tu contraseña actual.'); }
+  if (nueva.length < 6) { $('#cNueva').focus(); return msg('La nueva contraseña debe tener mínimo 6 caracteres.'); }
+  if (nueva !== nueva2) { $('#cNueva2').focus(); return msg('Las dos contraseñas nuevas no son iguales.'); }
+  $('#cBtn').disabled = true;
+  const { data, error } = await sb.rpc('op_cambiar_clave', { p_token: token(), p_actual: actual, p_nueva: nueva });
+  $('#cBtn').disabled = false;
+  if (error) return msg('No se pudo cambiar: ' + errText(error), true);
+  if (!data?.ok) {
+    if (/sesión se cerró/i.test(data?.error || '')) return cerrarSesion(data.error);
+    if (/actual/i.test(data?.error || '')) { $('#cActualRow').hidden = false; $('#cActual').value = ''; $('#cActual').focus(); }
+    return msg(data?.error || 'No se pudo cambiar la contraseña.', true);
+  }
+  $('#cActual').value = ''; $('#cNueva').value = ''; $('#cNueva2').value = '';
+  msg('Contraseña guardada. Ya puedes pedir material.');
+  if (claveObligatoria) entrarConSesion({ ...st.yo, debe_cambiar: false });
+  else pantalla('pedir');
+});
+
+$('#salir').addEventListener('click', async () => {
+  const t = token();
+  cerrarSesion();
+  if (t) await sb.rpc('op_salir', { p_token: t });
+  msg('Cerraste sesión en este celular.');
+});
+
+// ---------- Arranque ----------
 renderLineas();
 if (!sb) { GPC.avisoSinConfigurar(); }
-else { render(); cargar(); alCambiar('operario', ['remisiones'], cargar); }
+else {
+  $('#iId').value = guardado('gpc-ultimo-id');
+  if (!token()) pantalla('ingreso');
+  else sb.rpc('op_sesion', { p_token: token() }).then(({ data, error }) => {
+    if (error) { pantalla('ingreso'); return msg('No se pudo conectar: ' + errText(error), true); }
+    if (!data) return cerrarSesion('Tu sesión se cerró. Vuelve a ingresar con tu ID y contraseña.');
+    entrarConSesion(data);
+  });
+}
 }

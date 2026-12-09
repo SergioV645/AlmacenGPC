@@ -1,6 +1,6 @@
 // =====================================================================
 // Almacén GPC · Panel administrador (requiere login)
-// Solo pedidos de material: los operarios piden y aquí se revisa cada
+// Solo pedidos de material: los operarios piden (con su ID y contraseña) y aquí se revisa cada
 // solicitud para despacharla (hay en bodega) o rechazarla (hay que comprar,
 // no aplica, etc.). Sin inventario. Todo pasa por funciones de la base que
 // verifican que el usuario esté en la tabla "admins".
@@ -8,7 +8,7 @@
 {
 const { sb, $, $$, esc, fmt, ago, fechaHora, pad, msg, errText, solCard, alCambiar } = GPC;
 
-const st = { pend: [], hist: [], mes: [], cfg: { operarios: [], obras: [] }, pin: null };
+const st = { pend: [], hist: [], mes: [], ops: [], cfg: { obras: [] }, cred: [] };
 let regFilas = [], ocupado = false, iniciado = false;
 
 // Fecha de solicitud (columna "fecha", tipo date) o, para solicitudes viejas, la fecha de envío
@@ -67,18 +67,18 @@ $('#logout').addEventListener('click', async () => { await sb.auth.signOut(); mo
 async function cargar() {
   const ahora = new Date();
   const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1).toISOString();
-  const [pe, hi, me, cf, se] = await Promise.all([
+  const [pe, hi, me, cf, op] = await Promise.all([
     sb.from('remisiones').select('*').eq('estado', 'pendiente').order('folio'),
     sb.from('remisiones').select('*').neq('estado', 'pendiente').order('despachada', { ascending: false }).limit(20),
     sb.from('remisiones').select('estado').gte('creada', inicioMes).limit(5000),
-    sb.from('config').select('operarios,obras').eq('id', 1).maybeSingle(),
-    sb.from('secreto').select('pin_planta').eq('id', 1).maybeSingle()
+    sb.from('config').select('obras').eq('id', 1).maybeSingle(),
+    sb.from('operarios').select('id,nombre,activo,debe_cambiar,ultimo_ingreso,bloqueado_hasta').order('id')
   ]);
-  const err = [pe, hi, me, cf, se].map(r => r.error).find(Boolean);
+  const err = [pe, hi, me, cf, op].map(r => r.error).find(Boolean);
   if (err) return msg('No se pudo cargar: ' + errText(err), true);
   st.pend = pe.data; st.hist = hi.data; st.mes = me.data;
-  st.cfg = cf.data || { operarios: [], obras: [] };
-  st.pin = se.data?.pin_planta || null;
+  st.cfg = cf.data || { obras: [] };
+  st.ops = op.data || [];
   render();
 }
 
@@ -117,9 +117,20 @@ function render() {
   }
   $('#despH').innerHTML = hist.map(s => solCard(s).replace(/<\/article>$/, `<div class="acts">${botones(s.folio)}</div></article>`)).join('') || '<p class="muted">Sin historial aún.</p>';
 
+  // Operarios
+  const ahora = Date.now();
+  $('#otab tbody').innerHTML = st.ops.length ? st.ops.map(o => {
+    const bloq = o.bloqueado_hasta && Date.parse(o.bloqueado_hasta) > ahora;
+    const [txt, cls] = !o.activo ? ['Desactivado', 'off'] : bloq ? ['Bloqueado por intentos', 'nuevo'] : o.debe_cambiar ? ['Sin estrenar (clave temporal)', 'nuevo'] : ['Activo', 'ok'];
+    return `<tr><td class="num">${esc(o.id)}</td><td><b>${esc(o.nombre)}</b></td><td><span class="op-estado ${cls}">${txt}</span></td>
+      <td>${o.ultimo_ingreso ? fechaHora(o.ultimo_ingreso) : '<span class="muted">Nunca</span>'}</td>
+      <td style="white-space:nowrap"><button type="button" data-reset="${esc(o.id)}">Nueva contraseña</button>
+        <button type="button" data-opact="${esc(o.id)}">${o.activo ? 'Desactivar' : 'Activar'}</button>
+        <button type="button" class="danger" data-delop="${esc(o.id)}">Borrar</button></td></tr>`;
+  }).join('') : '<tr><td colspan="5" class="muted">Todavía no hay operarios. Créalos arriba.</td></tr>';
+
   // Ajustes
-  if (!document.activeElement?.closest('#fCfg')) { $('#cOp').value = cfg.operarios.join('\n'); $('#cPr').value = cfg.obras.join('\n'); }
-  $('#pinEstado').textContent = st.pin ? 'Hay un PIN activo. Los operarios lo escriben una vez y el celular lo recuerda.' : 'Sin PIN: cualquiera con el link puede enviar solicitudes.';
+  if (!document.activeElement?.closest('#fCfg')) $('#cPr').value = cfg.obras.join('\n');
   qr();
 }
 
@@ -181,24 +192,80 @@ document.addEventListener('click', async e => {
     } else t.disabled = false;
     return;
   }
+  if (t.dataset.reset) {
+    const o = st.ops.find(x => x.id === t.dataset.reset);
+    if (!o || !confirm(`¿Darle una contraseña nueva a ${o.nombre} (ID ${o.id})?\n\nSe le cierra la sesión en su celular y en el próximo ingreso tendrá que crear la suya.`)) return;
+    t.disabled = true;
+    const { data, error } = await sb.rpc('admin_restablecer_clave', { p_id: o.id });
+    t.disabled = false;
+    if (error) return msg(errText(error), true);
+    mostrarClaves([{ id: o.id, nombre: o.nombre, clave: data }]);
+    return cargar();
+  }
+  if (t.dataset.opact) {
+    const o = st.ops.find(x => x.id === t.dataset.opact);
+    if (!o) return;
+    if (o.activo && !confirm(`¿Desactivar a ${o.nombre}? No podrá pedir material hasta que lo actives de nuevo.`)) return;
+    t.disabled = true;
+    await rpc('admin_estado_operario', { p_id: o.id, p_activo: !o.activo }, o.activo ? `${o.nombre} desactivado.` : `${o.nombre} activado.`);
+    return;
+  }
+  if (t.dataset.delop) {
+    const o = st.ops.find(x => x.id === t.dataset.delop);
+    if (!o || !confirm(`¿Borrar a ${o.nombre} (ID ${o.id})?\n\nSus solicitudes se quedan en el historial. No se puede deshacer.`)) return;
+    t.disabled = true;
+    if (!(await rpc('admin_borrar_operario', { p_id: o.id }, `${o.nombre} borrado.`))) t.disabled = false;
+    return;
+  }
+  if (t.id === 'credCopiar') return copiarClaves(t);
+  if (t.id === 'credImprimir') return window.print();
+  if (t.id === 'credCerrar') { st.cred = []; $('#credBox').hidden = true; $('#credL').innerHTML = ''; return; }
   if (t.id === 'csv') return descargarCSV();
 });
 
+const lineasDe = s => [...new Set(s.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean))];
 $('#fCfg').addEventListener('submit', async e => {
   e.preventDefault();
-  const lines = s => [...new Set(s.split('\n').map(x => x.trim()).filter(Boolean))];
-  const { error } = await sb.from('config').update({ operarios: lines($('#cOp').value), obras: lines($('#cPr').value) }).eq('id', 1);
+  const { error } = await sb.from('config').update({ obras: lineasDe($('#cPr').value) }).eq('id', 1);
   if (error) return msg(errText(error), true);
   document.activeElement.blur();
-  msg('Listas guardadas.');
+  msg('Obras guardadas.');
   cargar();
 });
 
-$('#fPin').addEventListener('submit', async e => {
+// ---------- Operarios ----------
+$('#fOps').addEventListener('submit', async e => {
   e.preventDefault();
-  const v = $('#pinIn').value.trim();
-  if (await rpc('cambiar_pin', { p_pin: v }, v ? 'PIN guardado. Dáselo a los operarios.' : 'PIN quitado.')) $('#pinIn').value = '';
+  const nombres = lineasDe($('#opsNuevos').value);
+  if (!nombres.length) return msg('Escribe al menos un nombre (uno por línea).');
+  const repetidos = nombres.filter(n => st.ops.some(o => o.nombre.toLowerCase() === n.toLowerCase()));
+  if (repetidos.length && !confirm(`Ya existe un operario con este nombre:\n${repetidos.join('\n')}\n\n¿Crearlo de todas formas?`)) return;
+  const b = e.submitter || $('#fOps .pri'); b.disabled = true;
+  const { data, error } = await sb.rpc('admin_crear_operarios', { p_nombres: nombres });
+  b.disabled = false;
+  if (error) return msg(errText(error), true);
+  $('#opsNuevos').value = '';
+  const n = (data || []).length;
+  mostrarClaves(data || []);
+  msg(`${n} operario${n === 1 ? '' : 's'} creado${n === 1 ? '' : 's'}. Entrega las contraseñas temporales.`);
+  cargar();
 });
+
+const urlPlanta = () => new URL('index.html', location.href).href.split('#')[0];
+function mostrarClaves(lista) {
+  st.cred = [...st.cred.filter(c => !lista.some(n => n.id === c.id)), ...lista];
+  $('#credL').innerHTML = `<table><tr><th>ID</th><th>Nombre</th><th>Contraseña temporal</th></tr>${st.cred.map(c => `<tr><td class="id">${esc(c.id)}</td><td>${esc(c.nombre)}</td><td class="clave">${esc(c.clave)}</td></tr>`).join('')}</table>
+    <p style="margin-top:10px">Entran en <b>${esc(urlPlanta())}</b> y al primer ingreso crean su propia contraseña.</p>`;
+  $('#credBox').hidden = false;
+  $('#credBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+async function copiarClaves(btn) {
+  const txt = 'Almacén GPC: acceso al portal de planta\n' + urlPlanta() + '\n\n' +
+    st.cred.map(c => `${c.nombre}\n  ID: ${c.id}\n  Contraseña temporal: ${c.clave}`).join('\n\n') +
+    '\n\nAl primer ingreso cada uno crea su propia contraseña.';
+  try { await navigator.clipboard.writeText(txt); btn.textContent = '¡Copiado!'; } catch (err) { msg(txt, true); }
+  setTimeout(() => btn.textContent = 'Copiar', 2000);
+}
 
 // ---------- Registro ----------
 const hoyISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
