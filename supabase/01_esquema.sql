@@ -46,8 +46,11 @@ create table if not exists public.remisiones (
   estado         text not null default 'pendiente' check (estado in ('pendiente','despachada','rechazada')),
   entregado      jsonb,
   motivo         text check (length(motivo) <= 300),
-  despachada     timestamptz
+  despachada     timestamptz,
+  fecha          date            -- fecha de solicitud que pone el operario
 );
+-- Para bases creadas antes de que existiera la fecha de solicitud
+alter table public.remisiones add column if not exists fecha date;
 create index if not exists remisiones_creada_idx on public.remisiones (creada desc);
 create index if not exists remisiones_estado_idx on public.remisiones (estado);
 
@@ -164,14 +167,24 @@ create or replace function public.pin_requerido()
 returns boolean language sql stable security definer set search_path = public
 as $$ select coalesce(length(pin_planta) > 0, false) from public.secreto where id = 1; $$;
 
--- Operario: crear remisión. Valida PIN y arma las líneas con los datos reales del catálogo.
+-- Operario: crear solicitud.
+-- Cada línea de p_lineas es una de dos cosas:
+--   a) Material escrito por el operario, en este orden:
+--      {"cant": 15, "unidad": "und", "producto": "Lámina", "espesor": "5/16",
+--       "medida": "4x8", "material": "Acero Inox", "obs": "..."}
+--      La descripción se arma aquí en ese orden: "Lámina 5/16 4x8 Acero Inox".
+--   b) Material del inventario: {"id": "pegante-pl-galon", "cant": 2}
+-- Máximo 13 líneas, igual que el formato de solicitud de material de la empresa.
+drop function if exists public.crear_remision(text, text, text, text, jsonb);
 create or replace function public.crear_remision(
-  p_pin text, p_operario text, p_obra text, p_observaciones text, p_lineas jsonb
+  p_pin text, p_operario text, p_obra text, p_observaciones text, p_lineas jsonb, p_fecha date default null
 ) returns bigint
 language plpgsql security definer set search_path = public
 as $$
 declare
   v_pin text; v_lineas jsonb := '[]'::jsonb; v_el jsonb; v_cant numeric; v_it public.items; v_folio bigint;
+  v_prod text; v_esp text; v_med text; v_mat text; v_uni text; v_obs text; v_nombre text;
+  v_hoy date := (now() at time zone 'America/Bogota')::date;
 begin
   select pin_planta into v_pin from public.secreto where id = 1;
   if coalesce(v_pin, '') <> '' and coalesce(p_pin, '') <> v_pin then
@@ -181,67 +194,103 @@ begin
     raise exception 'Falta el nombre de quien pide' using errcode = 'P0001';
   end if;
   if jsonb_typeof(p_lineas) <> 'array' or jsonb_array_length(p_lineas) = 0 then
-    raise exception 'La remisión está vacía' using errcode = 'P0001';
+    raise exception 'La solicitud está vacía' using errcode = 'P0001';
   end if;
-  if jsonb_array_length(p_lineas) > 60 then
-    raise exception 'Máximo 60 materiales por remisión' using errcode = 'P0001';
+  if jsonb_array_length(p_lineas) > 13 then
+    raise exception 'Máximo 13 materiales por solicitud. Envía el resto en otra.' using errcode = 'P0001';
+  end if;
+  if p_fecha is not null and (p_fecha < v_hoy - 60 or p_fecha > v_hoy + 120) then
+    raise exception 'La fecha no es válida' using errcode = 'P0001';
   end if;
 
   for v_el in select * from jsonb_array_elements(p_lineas) loop
-    v_cant := (v_el ->> 'cant')::numeric;
+    v_cant := nullif(v_el ->> 'cant', '')::numeric;
     if v_cant is null or v_cant <= 0 or v_cant > 100000 then
       raise exception 'Cantidad no válida' using errcode = 'P0001';
     end if;
-    select * into v_it from public.items where id = v_el ->> 'id' and activo;
-    if not found then
-      raise exception 'Material no encontrado: %', v_el ->> 'id' using errcode = 'P0001';
+    v_obs := nullif(left(trim(coalesce(v_el ->> 'obs', '')), 200), '');
+
+    if coalesce(v_el ->> 'id', '') <> '' then
+      select * into v_it from public.items where id = v_el ->> 'id' and activo;
+      if not found then
+        raise exception 'Material no encontrado: %', v_el ->> 'id' using errcode = 'P0001';
+      end if;
+      v_lineas := v_lineas || jsonb_build_object(
+        'id', v_it.id, 'sku', v_it.sku, 'nombre', v_it.nombre, 'unidad', v_it.unidad, 'cat', v_it.cat, 'cant', v_cant, 'obs', v_obs);
+    else
+      v_prod := left(regexp_replace(trim(coalesce(v_el ->> 'producto', '')), '\s+', ' ', 'g'), 60);
+      if v_prod = '' then
+        raise exception 'Falta decir qué material es' using errcode = 'P0001';
+      end if;
+      v_esp := left(regexp_replace(trim(coalesce(v_el ->> 'espesor', '')), '\s+', ' ', 'g'), 40);
+      v_med := left(regexp_replace(trim(coalesce(v_el ->> 'medida', '')), '\s+', ' ', 'g'), 40);
+      v_mat := left(regexp_replace(trim(coalesce(v_el ->> 'material', '')), '\s+', ' ', 'g'), 60);
+      v_uni := coalesce(nullif(left(trim(coalesce(v_el ->> 'unidad', '')), 30), ''), 'und');
+      v_nombre := regexp_replace(concat_ws(' ', v_prod, nullif(v_esp, ''), nullif(v_med, ''), nullif(v_mat, '')), '\s+', ' ', 'g');
+      v_lineas := v_lineas || jsonb_build_object(
+        'nombre', v_nombre, 'unidad', v_uni, 'cant', v_cant,
+        'producto', v_prod, 'espesor', nullif(v_esp, ''), 'medida', nullif(v_med, ''), 'material', nullif(v_mat, ''), 'obs', v_obs);
     end if;
-    v_lineas := v_lineas || jsonb_build_object(
-      'id', v_it.id, 'sku', v_it.sku, 'nombre', v_it.nombre, 'unidad', v_it.unidad, 'cat', v_it.cat, 'cant', v_cant);
   end loop;
 
-  insert into public.remisiones (operario, obra, observaciones, lineas)
+  insert into public.remisiones (operario, obra, observaciones, lineas, fecha)
   values (left(trim(p_operario), 80), nullif(left(trim(coalesce(p_obra, '')), 120), ''),
-          nullif(left(trim(coalesce(p_observaciones, '')), 500), ''), v_lineas)
+          nullif(left(trim(coalesce(p_observaciones, '')), 500), ''), v_lineas, coalesce(p_fecha, v_hoy))
   returning folio into v_folio;
   return v_folio;
 end;
 $$;
 
--- Admin: despachar. p_entregado = [{"id": "...", "cant": 3}, ...]
+-- Admin: despachar. p_entregado = [{"i": 0, "cant": 3}, ...] donde "i" es la posición
+-- de la línea en la solicitud (empieza en 0). También acepta {"id": "...", "cant": 3}.
+-- Solo las líneas que son materiales del inventario mueven stock; las escritas a mano
+-- quedan registradas en el kardex como salida sin stock.
 create or replace function public.despachar(p_folio bigint, p_entregado jsonb)
 returns void language plpgsql security definer set search_path = public
 as $$
 declare
-  v_r public.remisiones; v_el jsonb; v_lin jsonb; v_cant numeric; v_it public.items;
-  v_despues numeric; v_ent jsonb := '[]'::jsonb;
+  v_r public.remisiones; v_rec record; v_lin jsonb; v_cant numeric; v_it public.items; v_hay boolean;
+  v_antes numeric; v_despues numeric; v_ent jsonb := '[]'::jsonb;
 begin
   if not public.es_admin() then raise exception 'Solo el administrador' using errcode = '42501'; end if;
   select * into v_r from public.remisiones where folio = p_folio for update;
   if not found then raise exception 'La remisión no existe' using errcode = 'P0001'; end if;
   if v_r.estado <> 'pendiente' then raise exception 'La remisión ya fue %', v_r.estado using errcode = 'P0001'; end if;
 
-  for v_el in select * from jsonb_array_elements(coalesce(p_entregado, '[]'::jsonb)) loop
-    v_cant := coalesce((v_el ->> 'cant')::numeric, 0);
+  for v_rec in select value as lin, (ordinality - 1)::int as idx from jsonb_array_elements(v_r.lineas) with ordinality loop
+    v_lin := v_rec.lin;
+    select nullif(e ->> 'cant', '')::numeric into v_cant
+    from jsonb_array_elements(coalesce(p_entregado, '[]'::jsonb)) e
+    where (e ? 'i' and (e ->> 'i')::int = v_rec.idx)
+       or (not (e ? 'i') and coalesce(e ->> 'id', '') <> '' and e ->> 'id' = v_lin ->> 'id')
+    limit 1;
+    v_cant := coalesce(v_cant, 0);
     continue when v_cant <= 0;
-    select value into v_lin from jsonb_array_elements(v_r.lineas) where value ->> 'id' = v_el ->> 'id' limit 1;
-    continue when v_lin is null;
-    select * into v_it from public.items where id = v_lin ->> 'id' for update;
-    v_despues := null;
-    if found and v_it.stock is not null then
-      v_despues := greatest(0, v_it.stock - v_cant);
-      update public.items set stock = v_despues where id = v_it.id;
+
+    v_hay := false; v_antes := null; v_despues := null;
+    if coalesce(v_lin ->> 'id', '') <> '' then
+      select * into v_it from public.items where id = v_lin ->> 'id' for update;
+      v_hay := found;
+      if v_hay and v_it.stock is not null then
+        v_antes := v_it.stock;
+        v_despues := greatest(0, v_it.stock - v_cant);
+        update public.items set stock = v_despues where id = v_it.id;
+      end if;
     end if;
+
     insert into public.movimientos (item_id, nombre, unidad, tipo, cantidad, stock_antes, stock_despues, operario, obra, folio)
-    values (v_lin ->> 'id', v_lin ->> 'nombre', v_lin ->> 'unidad', 'salida', v_cant,
-            case when found then v_it.stock end, v_despues, v_r.operario, v_r.obra, v_r.folio);
-    if v_lin ->> 'cat' = 'herramienta' then
+    values (case when v_hay then v_it.id end, v_lin ->> 'nombre', v_lin ->> 'unidad', 'salida', v_cant,
+            v_antes, v_despues, v_r.operario, v_r.obra, v_r.folio);
+    if v_hay and v_it.cat = 'herramienta' then
       insert into public.prestamos (item_id, nombre, cantidad, operario, folio)
-      values (v_lin ->> 'id', v_lin ->> 'nombre', v_cant, v_r.operario, v_r.folio);
+      values (v_it.id, v_lin ->> 'nombre', v_cant, v_r.operario, v_r.folio);
     end if;
     v_ent := v_ent || jsonb_set(v_lin, '{cant}', to_jsonb(v_cant));
   end loop;
 
+  if jsonb_array_length(v_ent) = 0 then
+    raise exception 'No hay nada para entregar. Si no hay material, usa Rechazar.' using errcode = 'P0001';
+  end if;
   update public.remisiones set estado = 'despachada', entregado = v_ent, despachada = now() where folio = p_folio;
 end;
 $$;
@@ -323,7 +372,7 @@ end;
 $$;
 
 -- Quién puede llamar qué
-revoke all on function public.crear_remision(text, text, text, text, jsonb) from public;
+revoke all on function public.crear_remision(text, text, text, text, jsonb, date) from public;
 revoke all on function public.despachar(bigint, jsonb) from public;
 revoke all on function public.rechazar(bigint, text) from public;
 revoke all on function public.devolver(bigint) from public;
@@ -331,7 +380,7 @@ revoke all on function public.registrar_entrada(text, numeric, text) from public
 revoke all on function public.ajustar_stock(text, numeric) from public;
 revoke all on function public.cambiar_pin(text) from public;
 grant execute on function public.pin_requerido() to anon, authenticated;
-grant execute on function public.crear_remision(text, text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.crear_remision(text, text, text, text, jsonb, date) to anon, authenticated;
 grant execute on function public.despachar(bigint, jsonb) to authenticated;
 grant execute on function public.rechazar(bigint, text) to authenticated;
 grant execute on function public.devolver(bigint) to authenticated;

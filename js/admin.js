@@ -100,25 +100,26 @@ function render() {
     $('#despL').innerHTML = pend.length ? pend.map(s => `
       <article class="sol pendiente">
         <header><b>#${pad(s.folio)} · ${esc(s.operario)}</b><span class="est">${ago(s.creada)}</span></header>
-        <p class="who">Obra: <strong>${esc(s.obra || 'Sin obra asignada')}</strong> · ${fechaHora(s.creada)}</p>
+        <p class="who">Obra: <strong>${esc(s.obra || 'Sin obra asignada')}</strong> · Solicitud del ${fechaCorta(s.fecha || s.creada)} · enviada ${fechaHora(s.creada)}</p>
         ${s.observaciones ? `<p>“${esc(s.observaciones)}”</p>` : ''}
         <div class="scroll"><table class="dl">
           <tr><th>Material</th><th class="num">Pidió</th><th class="num">Stock</th><th class="num">Entregar</th></tr>
-          ${(s.lineas || []).map(l => {
-            const it = items.find(i => i.id === l.id);
-            return `<tr><td>${esc(l.nombre)}</td><td class="num">${fmt(l.cant)} ${esc(l.unidad)}</td>
+          ${(s.lineas || []).map((l, k) => {
+            const it = l.id ? items.find(i => i.id === l.id) : null;
+            return `<tr><td>${esc(l.nombre)}${l.obs ? `<br><small class="muted">${esc(l.obs)}</small>` : ''}</td><td class="num">${fmt(l.cant)} ${esc(l.unidad)}</td>
               <td class="num">${it && it.stock != null ? fmt(it.stock) : '—'}</td>
-              <td class="num"><input inputmode="decimal" data-s="${s.folio}" data-id="${esc(l.id)}" value="${esc(l.cant)}" aria-label="Entregar ${esc(l.nombre)}"></td></tr>`;
+              <td class="num"><input inputmode="decimal" data-s="${s.folio}" data-i="${k}" value="${esc(l.cant)}" aria-label="Entregar ${esc(l.nombre)}"></td></tr>`;
           }).join('')}
         </table></div>
         <div class="acts">
           <button class="pri" data-desp="${s.folio}">Despachar material</button>
           <input id="mot-${s.folio}" placeholder="Motivo si se rechaza" aria-label="Motivo del rechazo" maxlength="300">
           <button data-rech="${s.folio}">Rechazar</button>
+          <button type="button" data-xls="${s.folio}">Descargar Excel</button>
         </div>
       </article>`).join('') : '<p class="empty">Todo al día. No hay remisiones pendientes por despachar.</p>';
   }
-  $('#despH').innerHTML = hist.map(solCard).join('') || '<p class="muted">Sin historial aún.</p>';
+  $('#despH').innerHTML = hist.map(s => solCard(s).replace(/<\/article>$/, `<div class="acts"><button type="button" data-xls="${s.folio}">Descargar Excel</button></div></article>`)).join('') || '<p class="muted">Sin historial aún.</p>';
 
   // Inventario
   chips();
@@ -198,11 +199,20 @@ document.addEventListener('click', async e => {
   if (t.dataset.c !== undefined) { icat = t.dataset.c; render(); return; }
   if (t.dataset.desp) {
     const folio = Number(t.dataset.desp);
-    const entregado = $$(`[data-s="${folio}"]`).map(inp => ({ id: inp.dataset.id, cant: parseFloat(String(inp.value).replace(',', '.')) || 0 }));
+    const entregado = $$(`[data-s="${folio}"]`).map(inp => ({ i: Number(inp.dataset.i), cant: parseFloat(String(inp.value).replace(',', '.')) || 0 }));
     if (!entregado.some(x => x.cant > 0)) return msg('No hay nada para entregar. Si no hay material, usa Rechazar.');
     t.disabled = true;
     document.activeElement?.blur();
     if (!(await rpc('despachar', { p_folio: folio, p_entregado: entregado }, `Remisión #${pad(folio)} despachada.`))) t.disabled = false;
+    return;
+  }
+  if (t.dataset.xls) {
+    const folio = Number(t.dataset.xls);
+    const r = [...st.pend, ...st.hist, ...regFilas].find(x => x.folio === folio);
+    if (!r) return msg('No encontré esa solicitud. Recarga la página.');
+    t.disabled = true;
+    try { await GPC_EXCEL.descargar(r); } catch (err) { msg('No se pudo generar el Excel: ' + (err.message || err), true); }
+    t.disabled = false;
     return;
   }
   if (t.dataset.rech) {
@@ -321,7 +331,9 @@ $('#rHasta').value = hoyISO();
 $('#rDesde').value = (() => { const d = new Date(Date.now() - 30 * 864e5); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
 $('#fReg').addEventListener('submit', e => { e.preventDefault(); buscarRegistro(); });
 
-const lineasTxt = ls => (ls || []).map(l => `${fmt(l.cant)} ${l.unidad} ${l.nombre}`).join('; ');
+const lineasTxt = ls => (ls || []).map(l => `${fmt(l.cant)} ${l.unidad} ${l.nombre}${l.obs ? ` (${l.obs})` : ''}`).join('; ');
+// Fecha de solicitud (columna "fecha", tipo date) o, para solicitudes viejas, la fecha de envío
+const fechaCorta = v => { if (!v) return ''; const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00') : new Date(v); return d.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
 
 async function buscarRegistro() {
   const desde = $('#rDesde').value ? new Date($('#rDesde').value + 'T00:00:00').toISOString() : null;
@@ -340,13 +352,13 @@ async function buscarRegistro() {
   regFilas = data;
   $('#rCount').textContent = `${data.length} registro${data.length === 1 ? '' : 's'}${data.length === 2000 ? ' (máximo; acorta las fechas)' : ''}`;
   if (regModo === 'rem') {
-    $('#rtab thead').innerHTML = '<tr><th>Folio</th><th>Fecha y hora</th><th>Operario</th><th>Obra</th><th>Materiales pedidos</th><th>Observaciones</th><th>Estado</th><th>Entregado</th><th>Cierre</th></tr>';
+    $('#rtab thead').innerHTML = '<tr><th>Folio</th><th>Fecha solicitud</th><th>Enviada</th><th>Operario</th><th>Obra</th><th>Materiales pedidos</th><th>Observaciones</th><th>Estado</th><th>Entregado</th><th>Cierre</th><th>Formato</th></tr>';
     $('#rtab tbody').innerHTML = data.map(r => `<tr>
-      <td class="num">#${pad(r.folio)}</td><td>${fechaHora(r.creada)}</td><td>${esc(r.operario)}</td><td>${esc(r.obra || '—')}</td>
-      <td class="mat">${(r.lineas || []).map(l => `${fmt(l.cant)} ${esc(l.unidad)} · ${esc(l.nombre)}`).join('<br>')}</td>
+      <td class="num">#${pad(r.folio)}</td><td>${fechaCorta(r.fecha || r.creada)}</td><td>${fechaHora(r.creada)}</td><td>${esc(r.operario)}</td><td>${esc(r.obra || '—')}</td>
+      <td class="mat">${(r.lineas || []).map(l => `${fmt(l.cant)} ${esc(l.unidad)} · ${esc(l.nombre)}${l.obs ? ` <small class="muted">(${esc(l.obs)})</small>` : ''}`).join('<br>')}</td>
       <td>${esc(r.observaciones || '')}</td><td><span class="tag ${esc(r.estado)}">${esc(r.estado)}</span>${r.motivo ? `<br><small class="muted">${esc(r.motivo)}</small>` : ''}</td>
       <td class="mat">${(r.entregado || []).map(l => `${fmt(l.cant)} ${esc(l.unidad)} · ${esc(l.nombre)}`).join('<br>')}</td>
-      <td>${fechaHora(r.despachada)}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">No hay remisiones con esos filtros.</td></tr>';
+      <td>${fechaHora(r.despachada)}</td><td><button type="button" data-xls="${r.folio}">Excel</button></td></tr>`).join('') || '<tr><td colspan="11" class="muted">No hay remisiones con esos filtros.</td></tr>';
   } else {
     $('#rtab thead').innerHTML = '<tr><th>Fecha y hora</th><th>Tipo</th><th>Material</th><th class="num">Cantidad</th><th class="num">Antes</th><th class="num">Después</th><th>Operario</th><th>Obra</th><th>Remisión / Ref.</th></tr>';
     $('#rtab tbody').innerHTML = data.map(m => `<tr>
@@ -362,8 +374,8 @@ function descargarCSV() {
   const num = v => v == null ? '' : String(v).replace('.', ',');
   const f = t => { if (!t) return ''; const d = new Date(t), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
   const filas = regModo === 'rem'
-    ? [['Folio', 'Fecha', 'Operario', 'Obra', 'Materiales pedidos', 'Observaciones', 'Estado', 'Entregado', 'Motivo', 'Cierre'],
-       ...regFilas.map(r => [pad(r.folio), f(r.creada), r.operario, r.obra, lineasTxt(r.lineas), r.observaciones, r.estado, lineasTxt(r.entregado), r.motivo, f(r.despachada)])]
+    ? [['Folio', 'Fecha solicitud', 'Enviada', 'Operario', 'Obra', 'Materiales pedidos', 'Observaciones', 'Estado', 'Entregado', 'Motivo', 'Cierre'],
+       ...regFilas.map(r => [pad(r.folio), r.fecha || '', f(r.creada), r.operario, r.obra, lineasTxt(r.lineas), r.observaciones, r.estado, lineasTxt(r.entregado), r.motivo, f(r.despachada)])]
     : [['Fecha', 'Tipo', 'Material', 'Cantidad', 'Unidad', 'Stock antes', 'Stock después', 'Operario', 'Obra', 'Remisión', 'Referencia'],
        ...regFilas.map(m => [f(m.fecha), m.tipo, m.nombre, num(m.cantidad), m.unidad, num(m.stock_antes), num(m.stock_despues), m.operario, m.obra, m.folio ? pad(m.folio) : '', m.referencia])];
   // Separador ";" y BOM para que Excel en español lo abra bien
