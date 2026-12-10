@@ -141,6 +141,8 @@ function render() {
         <button type="button" class="danger" data-delop="${esc(o.id)}">Borrar</button></td></tr>`;
   }).join('') : '<tr><td colspan="6" class="muted">Todavía no hay operarios. Créalos arriba.</td></tr>';
 
+  listaEspecialidades();
+
   // Ajustes
   qr();
 }
@@ -221,7 +223,7 @@ document.addEventListener('click', async e => {
     const { data, error } = await sb.rpc('admin_restablecer_clave', { p_id: o.id });
     t.disabled = false;
     if (error) return msg(errText(error), true);
-    mostrarClaves([{ id: o.id, nombre: o.nombre, clave: data }]);
+    mostrarClaves([{ id: o.id, nombre: o.nombre, especialidad: o.especialidad, clave: data }]);
     return cargar();
   }
   if (t.dataset.opact) {
@@ -245,7 +247,6 @@ document.addEventListener('click', async e => {
   if (t.id === 'csv') return descargarCSV();
 });
 
-const lineasDe = s => [...new Set(s.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean))];
 // ---------- Obras activas ----------
 const normObra = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const mismaObra = (a, b) => normObra(a).toLocaleUpperCase('es-CO') === normObra(b).toLocaleUpperCase('es-CO');
@@ -281,34 +282,68 @@ async function accionObra(t) {
 }
 
 // ---------- Operarios ----------
+const ESP_BASE = ['Soldador', 'Pintor', 'Ensamblador', 'Ayudante', 'Armador', 'Carpintero', 'Electricista', 'Conductor'];
+function filaOp() {
+  const d = document.createElement('div'); d.className = 'op-fila';
+  d.innerHTML = `<label>Nombre completo<input data-f="nombre" maxlength="80" autocomplete="off" placeholder="Ej. Camilo Garcia"></label>
+    <label>Especialidad<input data-f="especialidad" list="dlEspOp" maxlength="60" autocomplete="off" placeholder="Ej. Soldador"></label>
+    <button type="button" class="op-x" aria-label="Quitar esta fila">×</button>`;
+  $('#opsFilas').appendChild(d);
+  ordenarFilasOp();
+  return d;
+}
+function ordenarFilasOp() {
+  const filas = $$('#opsFilas .op-fila');
+  filas.forEach(f => f.querySelector('.op-x').hidden = filas.length === 1);
+  $('#opsBtn').textContent = filas.length === 1 ? 'Crear cuenta' : `Crear ${filas.length} cuentas`;
+}
+function listaEspecialidades() {
+  const todas = [...ESP_BASE, ...st.ops.map(o => o.especialidad).filter(Boolean)];
+  const vistas = new Set(), out = [];
+  for (const e of todas) { const k = e.toLocaleLowerCase('es-CO'); if (!vistas.has(k)) { vistas.add(k); out.push(e); } }
+  $('#dlEspOp').innerHTML = out.map(e => `<option value="${esc(e)}">`).join('');
+}
+filaOp();
+$('#opsMas').addEventListener('click', () => filaOp().querySelector('input').focus());
+$('#opsFilas').addEventListener('click', e => {
+  const x = e.target.closest('.op-x'); if (!x) return;
+  x.closest('.op-fila').remove(); ordenarFilasOp();
+});
+$('#opsFilas').addEventListener('input', e => e.target.classList.remove('bad'));
+
 $('#fOps').addEventListener('submit', async e => {
   e.preventDefault();
-  const nombres = lineasDe($('#opsNuevos').value);
-  if (!nombres.length) return msg('Escribe al menos un nombre (uno por línea).');
-  const repetidos = nombres.filter(n => st.ops.some(o => o.nombre.toLowerCase() === n.toLowerCase()));
+  const filas = $$('#opsFilas .op-fila').map(f => {
+    const v = k => normObra(f.querySelector(`[data-f="${k}"]`).value);
+    return { f, nombre: v('nombre'), especialidad: v('especialidad') };
+  }).filter(x => x.nombre || x.especialidad);
+  if (!filas.length) { $('#opsFilas [data-f="nombre"]').focus(); return msg('Escribe el nombre del operario.'); }
+  const sinNombre = filas.filter(x => !x.nombre);
+  if (sinNombre.length) { sinNombre.forEach(x => x.f.querySelector('[data-f="nombre"]').classList.add('bad')); return msg('Falta el nombre en una de las filas.', true); }
+  const repetidos = filas.filter(x => st.ops.some(o => o.nombre.toLowerCase() === x.nombre.toLowerCase())).map(x => x.nombre);
   if (repetidos.length && !confirm(`Ya existe un operario con este nombre:\n${repetidos.join('\n')}\n\n¿Crearlo de todas formas?`)) return;
-  const b = e.submitter || $('#fOps .pri'); b.disabled = true;
-  const { data, error } = await sb.rpc('admin_crear_operarios', { p_nombres: nombres });
+  const b = $('#opsBtn'); b.disabled = true;
+  const { data, error } = await sb.rpc('admin_crear_operarios', { p_operarios: filas.map(({ nombre, especialidad }) => ({ nombre, especialidad })) });
   b.disabled = false;
   if (error) return msg(errText(error), true);
-  $('#opsNuevos').value = '';
+  $('#opsFilas').innerHTML = ''; filaOp();
   const n = (data || []).length;
   mostrarClaves(data || []);
-  msg(`${n} operario${n === 1 ? '' : 's'} creado${n === 1 ? '' : 's'}. Entrega las contraseñas temporales.`);
+  msg(`${n} cuenta${n === 1 ? '' : 's'} creada${n === 1 ? '' : 's'}. Entrega el ID y la contraseña temporal.`);
   cargar();
 });
 
 const urlPlanta = () => new URL('index.html', location.href).href.split('#')[0];
 function mostrarClaves(lista) {
   st.cred = [...st.cred.filter(c => !lista.some(n => n.id === c.id)), ...lista];
-  $('#credL').innerHTML = `<table><tr><th>ID</th><th>Nombre</th><th>Contraseña temporal</th></tr>${st.cred.map(c => `<tr><td class="id">${esc(c.id)}</td><td>${esc(c.nombre)}</td><td class="clave">${esc(c.clave)}</td></tr>`).join('')}</table>
+  $('#credL').innerHTML = `<table><tr><th>ID</th><th>Nombre</th><th>Especialidad</th><th>Contraseña temporal</th></tr>${st.cred.map(c => `<tr><td class="id">${esc(c.id)}</td><td>${esc(c.nombre)}</td><td>${esc(c.especialidad || '')}</td><td class="clave">${esc(c.clave)}</td></tr>`).join('')}</table>
     <p style="margin-top:10px">Entran en <b>${esc(urlPlanta())}</b> y al primer ingreso crean su propia contraseña.</p>`;
   $('#credBox').hidden = false;
   $('#credBox').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 async function copiarClaves(btn) {
   const txt = 'Almacén GPC: acceso al portal de planta\n' + urlPlanta() + '\n\n' +
-    st.cred.map(c => `${c.nombre}\n  ID: ${c.id}\n  Contraseña temporal: ${c.clave}`).join('\n\n') +
+    st.cred.map(c => `${c.nombre}${c.especialidad ? ` (${c.especialidad})` : ''}\n  ID: ${c.id}\n  Contraseña temporal: ${c.clave}`).join('\n\n') +
     '\n\nAl primer ingreso cada uno crea su propia contraseña.';
   try { await navigator.clipboard.writeText(txt); btn.textContent = '¡Copiado!'; } catch (err) { msg(txt, true); }
   setTimeout(() => btn.textContent = 'Copiar', 2000);

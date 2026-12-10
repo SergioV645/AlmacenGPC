@@ -324,20 +324,24 @@ create or replace function public.op_clave_temporal()
 returns text language sql volatile set search_path = public, extensions
 as $$ select lpad(((('x' || encode(extensions.gen_random_bytes(4), 'hex'))::bit(32)::bigint) % 1000000)::text, 6, '0'); $$;
 
--- Crea uno o varios operarios. Devuelve [{id, nombre, clave}] con la clave temporal (solo se ve esta vez).
-create or replace function public.admin_crear_operarios(p_nombres text[])
+-- Crea uno o varios operarios: p_operarios = [{nombre, especialidad}].
+-- Devuelve [{id, nombre, especialidad, clave}] con la clave temporal (solo se ve esta vez).
+drop function if exists public.admin_crear_operarios(text[]);
+create or replace function public.admin_crear_operarios(p_operarios jsonb)
 returns jsonb language plpgsql security definer set search_path = public, extensions
 as $$
-declare v_nombre text; v_id text; v_clave text; v_sig int; v_out jsonb := '[]'::jsonb;
+declare v_op jsonb; v_nombre text; v_esp text; v_id text; v_clave text; v_sig int; v_out jsonb := '[]'::jsonb;
 begin
   if not public.es_admin() then raise exception 'Solo el administrador' using errcode = '42501'; end if;
+  if jsonb_typeof(p_operarios) is distinct from 'array' then raise exception 'Lista de operarios inválida' using errcode = 'P0001'; end if;
   select coalesce(max(id::int), 1000) into v_sig from public.operarios where id ~ '^[0-9]+$';
-  foreach v_nombre in array coalesce(p_nombres, '{}') loop
-    v_nombre := left(regexp_replace(trim(coalesce(v_nombre, '')), '\s+', ' ', 'g'), 80);
+  for v_op in select value from jsonb_array_elements(p_operarios) loop
+    v_nombre := left(regexp_replace(trim(coalesce(v_op->>'nombre', '')), '\s+', ' ', 'g'), 80);
     continue when v_nombre = '';
+    v_esp := nullif(left(regexp_replace(trim(coalesce(v_op->>'especialidad', '')), '\s+', ' ', 'g'), 60), '');
     v_sig := v_sig + 1; v_id := v_sig::text; v_clave := public.op_clave_temporal();
-    insert into public.operarios (id, nombre, clave_hash) values (v_id, v_nombre, extensions.crypt(v_clave, extensions.gen_salt('bf')));
-    v_out := v_out || jsonb_build_object('id', v_id, 'nombre', v_nombre, 'clave', v_clave);
+    insert into public.operarios (id, nombre, especialidad, clave_hash) values (v_id, v_nombre, v_esp, extensions.crypt(v_clave, extensions.gen_salt('bf')));
+    v_out := v_out || jsonb_build_object('id', v_id, 'nombre', v_nombre, 'especialidad', v_esp, 'clave', v_clave);
   end loop;
   return v_out;
 end;
@@ -626,7 +630,7 @@ revoke all on function public.op_sesion(text) from public;
 revoke all on function public.op_cambiar_clave(text, text, text) from public;
 revoke all on function public.op_salir(text) from public;
 revoke all on function public.op_mis_solicitudes(text) from public;
-revoke all on function public.admin_crear_operarios(text[]) from public;
+revoke all on function public.admin_crear_operarios(jsonb) from public;
 revoke all on function public.admin_restablecer_clave(text) from public;
 revoke all on function public.admin_estado_operario(text, boolean) from public;
 revoke all on function public.admin_borrar_operario(text) from public;
@@ -644,7 +648,7 @@ grant execute on function public.op_sesion(text) to anon, authenticated;
 grant execute on function public.op_cambiar_clave(text, text, text) to anon, authenticated;
 grant execute on function public.op_salir(text) to anon, authenticated;
 grant execute on function public.op_mis_solicitudes(text) to anon, authenticated;
-grant execute on function public.admin_crear_operarios(text[]) to authenticated;
+grant execute on function public.admin_crear_operarios(jsonb) to authenticated;
 grant execute on function public.admin_restablecer_clave(text) to authenticated;
 grant execute on function public.admin_estado_operario(text, boolean) to authenticated;
 grant execute on function public.admin_borrar_operario(text) to authenticated;
