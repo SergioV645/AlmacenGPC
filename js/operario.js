@@ -182,10 +182,30 @@ $('#fSol').addEventListener('input', programarFormato);
 $('#fSol').addEventListener('change', programarFormato);
 
 $('#pr').addEventListener('change', () => guardar('gpc-obra', $('#pr').value.trim()));
+$('#pr').addEventListener('input', marcarObra);
+
+// ---------- Obras activas (tarjetas para tocar) ----------
+const igualObra = (a, b) => String(a || '').replace(/\s+/g, ' ').trim().toLocaleUpperCase('es-CO') === String(b || '').replace(/\s+/g, ' ').trim().toLocaleUpperCase('es-CO');
+function renderObras() {
+  $('#obrasBox').hidden = !st.obras.length;
+  $('#obrasL').innerHTML = st.obras.map((o, i) => `<button type="button" class="obra-b" data-obra="${i}" aria-pressed="false"><i aria-hidden="true"></i><span>${esc(o)}</span></button>`).join('');
+  marcarObra();
+}
+function marcarObra() {
+  $$('#obrasL .obra-b').forEach(b => b.setAttribute('aria-pressed', String(igualObra(st.obras[+b.dataset.obra], $('#pr').value))));
+}
+$('#obrasL').addEventListener('click', e => {
+  const b = e.target.closest('.obra-b'); if (!b) return;
+  $('#pr').value = st.obras[+b.dataset.obra];
+  guardar('gpc-obra', $('#pr').value);
+  marcarObra(); programarFormato();
+  $('#pr').classList.remove('bad');
+});
 
 // ---------- Pintar ----------
 function render() {
   $('#dlPr').innerHTML = st.obras.map(o => `<option value="${esc(o)}">`).join('');
+  renderObras();
   renderMine();
   programarFormato();
 }

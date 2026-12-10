@@ -92,6 +92,8 @@ create table if not exists public.config (
   obras      text[] not null default '{}'
 );
 insert into public.config (id) values (1) on conflict do nothing;
+-- Obras que ya se terminaron (salen del portal de planta, se pueden reabrir desde el panel)
+alter table public.config add column if not exists obras_terminadas text[] not null default '{}';
 
 -- ---------- Operarios (login de la página de planta) ----------
 -- Cada operario entra con un ID (ej. 1001) y una contraseña. La primera es temporal
@@ -122,6 +124,7 @@ create table if not exists public.sesiones (
 );
 
 -- Quién hizo cada solicitud (sin llave foránea para no perder el historial si se borra el operario)
+alter table public.operarios add column if not exists especialidad text;
 alter table public.remisiones add column if not exists operario_id text;
 create index if not exists remisiones_operario_idx on public.remisiones (operario_id, folio desc);
 
