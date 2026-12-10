@@ -68,6 +68,13 @@ window.GPC = (() => {
   }
 
   // Tarjeta de remisión (operario y admin)
+  // Semáforo de urgencia por material
+  const URG = { alta: { t: 'Urgente', d: 'para hoy' }, media: { t: 'Pronto', d: 'en 2 o 3 días' }, baja: { t: 'Normal', d: 'sin afán' } };
+  const URG_ORDEN = { alta: 0, media: 1, baja: 2 };
+  const urgDe = l => URG[l?.urg] ? l.urg : 'baja';
+  const urgMax = lineas => (lineas || []).map(urgDe).sort((a, b) => URG_ORDEN[a] - URG_ORDEN[b])[0] || 'baja';
+  const sem = (u, txt = true) => `<span class="sem sem-${u}"><i aria-hidden="true"></i>${txt ? URG[u].t : `<span class="sr">${URG[u].t}</span>`}</span>`;
+
   function solCard(s) {
     const E = { pendiente: 'Pendiente despacho', despachada: 'Despachado', rechazada: 'Rechazado' };
     return `<article class="sol ${esc(s.estado)}">
@@ -76,7 +83,7 @@ window.GPC = (() => {
         <span class="est">${E[s.estado] || ''}</span>
       </header>
       <p class="who">${esc(s.obra || 'Sin obra')} · ${ago(s.creada)}</p>
-      <p>${(s.entregado || s.lineas || []).map(l => `• <strong>${fmt(l.cant)} ${esc(l.unidad)}</strong> de ${esc(l.nombre)}`).join('<br>')}</p>
+      <p>${(s.entregado || s.lineas || []).map((l, k) => `${sem(urgDe((s.lineas || [])[k] || l), false)} <strong>${fmt(l.cant)} ${esc(l.unidad)}</strong> de ${esc(l.nombre)}`).join('<br>')}</p>
       ${s.motivo ? `<p class="who" style="color:var(--bad)">Motivo: ${esc(s.motivo)}</p>` : ''}
     </article>`;
   }
@@ -110,5 +117,5 @@ window.GPC = (() => {
       (Project Settings → API). Los pasos completos están en el <code>README.md</code>.</p></div>`;
   }
 
-  return { sb, configurado, $, $$, esc, CATS, PREF, BASE_SKU, BINC, fmt, ago, day, fechaHora, pad, byName, sug, itemState, cnt, msg, errText, solCard, alCambiar, avisoSinConfigurar };
+  return { sb, configurado, $, $$, esc, CATS, PREF, BASE_SKU, BINC, fmt, ago, day, fechaHora, pad, byName, sug, itemState, cnt, msg, errText, solCard, alCambiar, URG, URG_ORDEN, urgDe, urgMax, sem, avisoSinConfigurar };
 })();

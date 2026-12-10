@@ -57,7 +57,7 @@ window.GPC_EXCEL = (() => {
 
     for (let k = 0; k < MAX; k++) {
       const l = lineas[k], fila = FILA_1 + k;
-      let obs = l?.obs || '';
+      let obs = l ? [{ alta: 'URGENTE', media: 'PRONTO' }[l.urg], l.obs].filter(Boolean).join(' · ') : '';
       if (k === 0 && r.observaciones) obs = obs ? `${obs}. OBS. GENERAL: ${r.observaciones}` : `OBS. GENERAL: ${r.observaciones}`;
       hoja = celda(hoja, 'B' + fila, l ? M(l.nombre) : '');
       hoja = celda(hoja, 'F' + fila, l ? l.cant : '', true);
