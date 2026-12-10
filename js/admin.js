@@ -8,7 +8,7 @@
 {
 const { sb, $, $$, esc, fmt, ago, fechaHora, pad, msg, errText, solCard, alCambiar } = GPC;
 
-const st = { pend: [], hist: [], mes: [], ops: [], cfg: { obras: [] }, cred: [] };
+const st = { pend: [], hist: [], mes: [], ops: [], cfg: { obras: [], obras_terminadas: [] }, cred: [] };
 let regFilas = [], ocupado = false, iniciado = false;
 
 // Fecha de solicitud (columna "fecha", tipo date) o, para solicitudes viejas, la fecha de envío
@@ -22,7 +22,7 @@ function view() {
   let v = (location.hash || '#despacho').slice(1);
   if (!$('#v-' + v) || v === 'login') v = 'despacho';
   $$('#panel .view').forEach(s => s.hidden = s.id !== 'v-' + v);
-  $$('#tabs a, .side-nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  $$('.side-nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
   if (v === 'registro' && !regFilas.length) buscarRegistro();
 }
 window.addEventListener('hashchange', view);
@@ -42,7 +42,6 @@ async function mostrar(session) {
   }
   $('#v-login').hidden = logged;
   $('#panel').hidden = !logged;
-  $('#tabs').hidden = !logged;
   $('#userChip').hidden = !logged;
   if (!logged) return;
   $('#userMail').textContent = session.user.email;
@@ -70,14 +69,14 @@ async function cargar() {
   const [pe, hi, me, cf, op] = await Promise.all([
     sb.from('remisiones').select('*').eq('estado', 'pendiente').order('folio'),
     sb.from('remisiones').select('*').neq('estado', 'pendiente').order('despachada', { ascending: false }).limit(20),
-    sb.from('remisiones').select('estado').gte('creada', inicioMes).limit(5000),
-    sb.from('config').select('obras').eq('id', 1).maybeSingle(),
-    sb.from('operarios').select('id,nombre,activo,debe_cambiar,ultimo_ingreso,bloqueado_hasta').order('id')
+    sb.from('remisiones').select('estado,obra').gte('creada', inicioMes).limit(5000),
+    sb.from('config').select('obras,obras_terminadas').eq('id', 1).maybeSingle(),
+    sb.from('operarios').select('id,nombre,especialidad,activo,debe_cambiar,ultimo_ingreso,bloqueado_hasta').order('id')
   ]);
   const err = [pe, hi, me, cf, op].map(r => r.error).find(Boolean);
   if (err) return msg('No se pudo cargar: ' + errText(err), true);
   st.pend = pe.data; st.hist = hi.data; st.mes = me.data;
-  st.cfg = cf.data || { obras: [] };
+  st.cfg = { obras: cf.data?.obras || [], obras_terminadas: cf.data?.obras_terminadas || [] };
   st.ops = op.data || [];
   render();
 }
@@ -86,12 +85,25 @@ async function cargar() {
 function render() {
   const { pend, hist, mes, cfg } = st;
   const cuenta = e => mes.filter(r => r.estado === e).length;
-  $$('#cPend').forEach(e => { e.textContent = pend.length || ''; e.style.display = pend.length ? '' : 'none'; });   // está en la barra lateral y en las pestañas
+  $$('#cPend').forEach(e => { e.textContent = pend.length || ''; e.style.display = pend.length ? '' : 'none'; });
   $('#kpis').innerHTML = `
     <div class="kpi ${pend.length ? 'warn' : 'good'}"><span>Solicitudes pendientes</span><strong>${pend.length}</strong></div>
     <div class="kpi"><span>Recibidas este mes</span><strong>${mes.length}</strong></div>
     <div class="kpi good"><span>Despachadas este mes</span><strong>${cuenta('despachada')}</strong></div>
     <div class="kpi ${cuenta('rechazada') ? 'alert' : ''}"><span>Rechazadas este mes</span><strong>${cuenta('rechazada')}</strong></div>`;
+
+  // Obras activas (con cuántas solicitudes pendientes y del mes tiene cada una)
+  const de = (lista, o) => lista.filter(r => mismaObra(r.obra, o)).length;
+  $('#obrasL').innerHTML = cfg.obras.length ? cfg.obras.map((o, i) => {
+    const p = de(pend, o);
+    return `<article class="obra"><b>${esc(o)}</b>
+      <div class="obra-num"><span class="${p ? 'hay' : ''}"><strong>${p}</strong>pendiente${p === 1 ? '' : 's'}</span><span><strong>${de(mes, o)}</strong>este mes</span></div>
+      <div class="acts"><button type="button" data-obrafin="${i}">Terminar obra</button></div></article>`;
+  }).join('') : '<p class="obras-vacio">No hay obras activas. Agrega la primera arriba; los operarios la verán en el portal.</p>';
+  $('#obrasFin').hidden = !cfg.obras_terminadas.length;
+  $('#obrasFinN').textContent = cfg.obras_terminadas.length;
+  $('#obrasFinL').innerHTML = cfg.obras_terminadas.map((o, i) => `<article class="obra fin"><b>${esc(o)}</b>
+      <div class="acts"><button type="button" data-obrare="${i}">Reabrir</button><button type="button" class="danger" data-obradel="${i}">Quitar</button></div></article>`).join('');
 
   // Solicitudes por revisar (no se repinta si estás escribiendo una cantidad o un motivo)
   if (!document.activeElement?.closest('#despL')) {
@@ -122,15 +134,14 @@ function render() {
   $('#otab tbody').innerHTML = st.ops.length ? st.ops.map(o => {
     const bloq = o.bloqueado_hasta && Date.parse(o.bloqueado_hasta) > ahora;
     const [txt, cls] = !o.activo ? ['Desactivado', 'off'] : bloq ? ['Bloqueado por intentos', 'nuevo'] : o.debe_cambiar ? ['Sin estrenar (clave temporal)', 'nuevo'] : ['Activo', 'ok'];
-    return `<tr><td class="num">${esc(o.id)}</td><td><b>${esc(o.nombre)}</b></td><td><span class="op-estado ${cls}">${txt}</span></td>
+    return `<tr><td class="num">${esc(o.id)}</td><td><b>${esc(o.nombre)}</b></td><td>${o.especialidad ? esc(o.especialidad) : '<span class="muted">—</span>'} <button type="button" class="mini" data-esp="${esc(o.id)}" aria-label="Cambiar especialidad de ${esc(o.nombre)}">Editar</button></td><td><span class="op-estado ${cls}">${txt}</span></td>
       <td>${o.ultimo_ingreso ? fechaHora(o.ultimo_ingreso) : '<span class="muted">Nunca</span>'}</td>
       <td style="white-space:nowrap"><button type="button" data-reset="${esc(o.id)}">Nueva contraseña</button>
         <button type="button" data-opact="${esc(o.id)}">${o.activo ? 'Desactivar' : 'Activar'}</button>
         <button type="button" class="danger" data-delop="${esc(o.id)}">Borrar</button></td></tr>`;
-  }).join('') : '<tr><td colspan="5" class="muted">Todavía no hay operarios. Créalos arriba.</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="muted">Todavía no hay operarios. Créalos arriba.</td></tr>';
 
   // Ajustes
-  if (!document.activeElement?.closest('#fCfg')) $('#cPr').value = cfg.obras.join('\n');
   qr();
 }
 
@@ -192,6 +203,17 @@ document.addEventListener('click', async e => {
     } else t.disabled = false;
     return;
   }
+  if (t.dataset.obrafin || t.dataset.obrare || t.dataset.obradel) { t.disabled = true; await accionObra(t); t.disabled = false; return; }
+  if (t.dataset.esp) {
+    const o = st.ops.find(x => x.id === t.dataset.esp);
+    if (!o) return;
+    const v = prompt(`Especialidad de ${o.nombre} (ej. Soldador, Pintor, Ayudante):`, o.especialidad || '');
+    if (v === null) return;
+    const { error } = await sb.from('operarios').update({ especialidad: normObra(v) || null }).eq('id', o.id);
+    if (error) return msg(errText(error), true);
+    msg('Especialidad guardada.');
+    return cargar();
+  }
   if (t.dataset.reset) {
     const o = st.ops.find(x => x.id === t.dataset.reset);
     if (!o || !confirm(`¿Darle una contraseña nueva a ${o.nombre} (ID ${o.id})?\n\nSe le cierra la sesión en su celular y en el próximo ingreso tendrá que crear la suya.`)) return;
@@ -224,14 +246,39 @@ document.addEventListener('click', async e => {
 });
 
 const lineasDe = s => [...new Set(s.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean))];
-$('#fCfg').addEventListener('submit', async e => {
+// ---------- Obras activas ----------
+const normObra = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+const mismaObra = (a, b) => normObra(a).toLocaleUpperCase('es-CO') === normObra(b).toLocaleUpperCase('es-CO');
+async function guardarObras(obras, terminadas, ok) {
+  const { error } = await sb.from('config').update({ obras, obras_terminadas: terminadas }).eq('id', 1);
+  if (error) { msg(errText(error), true); return false; }
+  msg(ok); cargar(); return true;
+}
+$('#fObra').addEventListener('submit', async e => {
   e.preventDefault();
-  const { error } = await sb.from('config').update({ obras: lineasDe($('#cPr').value) }).eq('id', 1);
-  if (error) return msg(errText(error), true);
-  document.activeElement.blur();
-  msg('Obras guardadas.');
-  cargar();
+  const n = normObra($('#obraNueva').value);
+  if (!n) return $('#obraNueva').focus();
+  const { obras, obras_terminadas: fin } = st.cfg;
+  if (obras.some(o => mismaObra(o, n))) return msg(`"${n}" ya está en las obras activas.`);
+  if (await guardarObras([...obras, n], fin.filter(o => !mismaObra(o, n)), `Obra "${n}" agregada. Ya aparece en el portal de planta.`)) $('#obraNueva').value = '';
 });
+async function accionObra(t) {
+  const { obras, obras_terminadas: fin } = st.cfg;
+  if (t.dataset.obrafin) {
+    const o = obras[+t.dataset.obrafin]; if (o == null) return;
+    if (!confirm(`¿Terminar la obra "${o}"?\n\nDeja de aparecer en el portal de planta. Sus solicitudes se quedan en el registro y la puedes reabrir cuando quieras.`)) return;
+    return guardarObras(obras.filter(x => x !== o), [o, ...fin.filter(x => !mismaObra(x, o))], `Obra "${o}" terminada.`);
+  }
+  if (t.dataset.obrare) {
+    const o = fin[+t.dataset.obrare]; if (o == null) return;
+    return guardarObras([...obras, o], fin.filter(x => x !== o), `Obra "${o}" reabierta.`);
+  }
+  if (t.dataset.obradel) {
+    const o = fin[+t.dataset.obradel]; if (o == null) return;
+    if (!confirm(`¿Quitar "${o}" de la lista de terminadas? Sus solicitudes se quedan en el registro.`)) return;
+    return guardarObras(obras, fin.filter(x => x !== o), `"${o}" quitada de la lista.`);
+  }
+}
 
 // ---------- Operarios ----------
 $('#fOps').addEventListener('submit', async e => {

@@ -30,6 +30,10 @@ details{margin-top:22px;padding:15px 17px;background:#fff;border:1px solid var(-
 .cred table{width:100%;border-collapse:collapse;font-size:13px}.cred th,.cred td{padding:8px 10px;border-bottom:1px solid #edf1f5;text-align:left}.cred th{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:#718096;background:#f5f8fb}.cred td.clave,.cred td.id{font:700 15px "DM Sans",monospace;letter-spacing:.06em;color:var(--navy)}
 .cred{border-color:#e6d48a;background:#fffdf3}.op-estado{display:inline-block;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:800}.op-estado.ok{background:#e7f4ec;color:var(--green)}.op-estado.nuevo{background:#fdf3e2;color:var(--amber)}.op-estado.off{background:#f0f3f7;color:#8a96a5}
 #credBox[hidden]{display:none!important}
+.obras{margin:0 0 28px;padding:18px 20px 20px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 5px 17px rgba(22,45,74,.035)}.obras-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}.obras-head h2{margin:0;font:800 17px Manrope,sans-serif;color:var(--navy)}.obra-add{display:flex;gap:8px;flex:1;max-width:480px}.obra-add input{flex:1;min-width:0;height:40px;padding:0 12px;border:1px solid #dce4ed;border-radius:10px;background:#fbfcfe}.obra-add button{height:40px;padding:0 14px;border-radius:10px;font-weight:800;white-space:nowrap}
+.obras-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:11px}.obra{display:flex;flex-direction:column;gap:9px;padding:14px 15px;border:1px solid var(--line);border-left:4px solid var(--lime);border-radius:12px;background:#fbfcfe}.obra b{color:var(--navy);font-size:14px;line-height:1.3;overflow-wrap:anywhere}.obra .obra-num{display:flex;gap:14px;color:#6b7a8c;font-size:12px}.obra .obra-num strong{color:var(--navy);font-size:15px;margin-right:3px}.obra .obra-num .hay strong{color:var(--amber)}.obra .acts{display:flex;gap:7px;margin-top:auto}.obra .acts button{padding:6px 11px;font-size:12px}.obra.fin{border-left-color:#b8c5d3;background:#f6f8fa}.obra.fin b{color:#65758a}
+.mini{margin-left:6px;padding:3px 8px!important;font-size:11px!important}.obras-fin{margin-top:14px}.obras-fin summary{cursor:pointer;color:#65758a;font-size:13px;font-weight:700;margin-bottom:10px}.obras-vacio{padding:16px;border:1px dashed #ccd7e3;border-radius:12px;color:#8290a1;font-size:13px;text-align:center;grid-column:1/-1}
+@media(max-width:680px){.side-nav{grid-template-columns:repeat(4,1fr)!important}.obras{padding:15px}.obra-add{max-width:none;flex-basis:100%}}
 @media print{body *{visibility:hidden}#credBox,#credBox *{visibility:visible}#credBox{position:absolute;left:0;top:0;width:100%;box-shadow:none;border:0}#credBox .acts{display:none}}
 </style>
 </head>
@@ -49,12 +53,6 @@ details{margin-top:22px;padding:15px 17px;background:#fff;border:1px solid var(-
   <div class="topbar-in">
     <a class="brand" href="admin.html"><img class="brand-logo" src="img/logo-gpc.png" alt="Grupo Plus Colombia"><span class="brand-txt"><span class="app-name">Almacén GPC</span><span class="app-sub">Panel de administración</span></span></a>
     <div class="nav-zone">
-      <nav class="tabs" id="tabs" aria-label="Secciones" hidden>
-        <a href="#despacho" data-v="despacho">Despacho <span class="cnt" id="cPend"></span></a>
-        <a href="#registro" data-v="registro">Registro</a>
-        <a href="#operarios" data-v="operarios">Operarios</a>
-        <a href="#ajustes" data-v="ajustes">Ajustes</a>
-      </nav>
       <span class="user-chip" id="userChip" hidden><span id="userMail"></span><button type="button" id="logout">Cerrar sesión</button></span>
     </div>
   </div>
@@ -74,6 +72,12 @@ details{margin-top:22px;padding:15px 17px;background:#fff;border:1px solid var(-
   <div id="panel" hidden>
     <div class="page-head"><div><div class="eyebrow">Centro de control · Grupo Plus Colombia</div><h1>Resumen de bodega</h1><p>Revisa las solicitudes de material de planta: despacha lo que hay en bodega o recházalo si toca comprarlo.</p></div></div>
     <div class="kpi-strip" id="kpis"></div>
+    <section class="obras" aria-labelledby="obrasT">
+      <div class="obras-head"><h2 id="obrasT">Obras activas</h2>
+        <form id="fObra" class="obra-add"><input id="obraNueva" placeholder="Nueva obra (ej. GPC182 Presto Calle 100)" maxlength="120" aria-label="Nombre de la obra nueva" autocomplete="off"><button class="pri">Agregar obra</button></form></div>
+      <div class="obras-grid" id="obrasL"></div>
+      <details class="obras-fin" id="obrasFin" hidden><summary>Obras terminadas (<span id="obrasFinN">0</span>)</summary><div class="obras-grid" id="obrasFinL"></div></details>
+    </section>
     <section id="v-despacho" class="view" hidden>
       <div class="vh"><div class="eyebrow">Operación diaria</div><h2>Solicitudes por despachar</h2><p>Revisa cada solicitud. Si hay en bodega, ajusta la cantidad que entregas y despacha. Si toca comprarlo, recházala con el motivo. Desde aquí también descargas el formato en Excel.</p></div>
       <div class="slips wide" id="despL"></div>
@@ -94,12 +98,11 @@ details{margin-top:22px;padding:15px 17px;background:#fff;border:1px solid var(-
         <form class="box" id="fOps"><h3>Crear operarios</h3><p>Escribe un nombre por línea. A cada uno se le genera un ID y una contraseña temporal de 6 dígitos.</p><label for="opsNuevos">Nombres</label><textarea id="opsNuevos" rows="6" placeholder="Camilo Garcia&#10;Juan Manuel Alea"></textarea><button class="pri">Crear operarios</button></form>
         <div class="box cred" id="credBox" hidden><h3>Contraseñas temporales</h3><p>Entrégale a cada operario su ID y su contraseña. <b>Solo se muestran esta vez</b>: cópialas o imprímelas antes de salir de aquí.</p><div id="credL"></div><div class="acts"><button type="button" class="pri" id="credCopiar">Copiar</button><button type="button" id="credImprimir">Imprimir</button><button type="button" id="credCerrar">Ya las entregué</button></div></div>
       </div>
-      <div class="kardex scroll" style="margin-top:18px"><table class="tb stack" id="otab"><thead><tr><th>ID</th><th>Nombre</th><th>Estado</th><th>Último ingreso</th><th>Acciones</th></tr></thead><tbody></tbody></table></div>
+      <div class="kardex scroll" style="margin-top:18px"><table class="tb stack" id="otab"><thead><tr><th>ID</th><th>Nombre</th><th>Especialidad</th><th>Estado</th><th>Último ingreso</th><th>Acciones</th></tr></thead><tbody></tbody></table></div>
     </section>
     <section id="v-ajustes" class="view" hidden>
-      <div class="vh"><div class="eyebrow">Configuración del sistema</div><h2>Ajustes del almacén</h2><p>Administra la lista de obras y genera el código QR de acceso al portal.</p></div>
+      <div class="vh"><div class="eyebrow">Configuración del sistema</div><h2>Ajustes del almacén</h2><p>Código QR de acceso al portal de planta. Las obras se manejan arriba, en Obras activas.</p></div>
       <div class="forms" style="margin-top:0">
-        <form class="box" id="fCfg"><h3>Obras activas</h3><p>Escribe una obra por línea. Aparecen como sugerencias en el portal de planta.</p><label for="cPr">Obras activas</label><textarea id="cPr" rows="8"></textarea><button class="pri">Guardar obras</button></form>
         <div class="box"><h3>Código QR del portal</h3><p>Imprime este código y ubícalo en el taller para abrir directamente la página de solicitudes.</p><div id="qr"></div><p id="qrT" style="word-break:break-all"></p></div>
       </div>
     </section>
