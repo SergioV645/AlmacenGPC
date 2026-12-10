@@ -26,13 +26,17 @@ let lineas = [], enviando = false, iniciado = false;
 
 const guardado = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-const hoyISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+// La fecha de solicitud va de 2 días antes a 2 días después de hoy (hora de Colombia)
+const hoyISO = (dias = 0) => new Date(Date.now() + dias * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+function limitesFecha() { const f = $('#fechaSol'); f.min = hoyISO(-2); f.max = hoyISO(2); }
+const fechaOK = v => !!v && v >= hoyISO(-2) && v <= hoyISO(2);
 const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const up = v => limpio(v).toLocaleUpperCase('es-CO');   // todo lo que se escribe va en MAYÚSCULAS
-const vacia = () => ({ cant: '', unidad: 'und', producto: '', espesor: '', medida: '', material: '', obs: '' });
+const vacia = () => ({ cant: '', unidad: 'und', producto: '', espesor: '', medida: '', material: '', obs: '', urg: 'baja' });
 
 $('#pr').value = guardado('gpc-obra');
-$('#fechaSol').value = hoyISO();
+$('#fechaSol').value = hoyISO(); limitesFecha();
+$('#fechaSol').addEventListener('change', () => { limitesFecha(); const f = $('#fechaSol'); const ok = fechaOK(f.value); f.classList.toggle('bad', !ok); if (!ok) msg(`La fecha debe estar entre ${fechaFormato(hoyISO(-2))} y ${fechaFormato(hoyISO(2))}.`, true); });
 $('#fecha').textContent = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 Object.entries(SUG).forEach(([id, vals]) => { $('#' + id).innerHTML = vals.map(v => `<option value="${esc(v)}">`).join(''); });
 
@@ -77,7 +81,7 @@ const descripcion = l => [up(l.producto), up(l.espesor), up(l.medida), up(l.mate
 function previa(l) {
   const d = descripcion(l), c = limpio(l.cant);
   if (!d && !c) return 'Así queda: <span class="muted">empieza por la cantidad</span>';
-  return `Así queda: <b>${esc(c || '?')} ${esc(up(l.unidad || 'und'))} · ${esc(d || '¿QUÉ ES?')}</b>`;
+  return `Así queda: <b>${esc(c || '?')} ${esc(up(l.unidad || 'und'))} · ${esc(d || '¿QUÉ ES?')}</b> ${GPC.sem(GPC.urgDe(l))}`;
 }
 
 function renderLineas() {
@@ -91,6 +95,7 @@ function renderLineas() {
         <label class="f f-esp">Espesor o calibre<input data-f="espesor" list="dlEsp" inputmode="decimal" placeholder="${k ? 'Opcional' : 'Ej. 5/16 o 18'}" maxlength="40" value="${esc(l.espesor)}"></label>
         <label class="f f-med">Medida<input data-f="medida" list="dlMed" placeholder="${k ? 'Opcional' : 'Ej. 4x8'}" maxlength="40" value="${esc(l.medida)}"></label>
         <label class="f f-mat">Material<input data-f="material" list="dlMat" placeholder="${k ? 'Opcional' : 'Ej. Acero Inox'}" maxlength="60" value="${esc(l.material)}"></label>
+        <fieldset class="f f-urg"><legend>Urgencia</legend><div class="urg-op">${['alta', 'media', 'baja'].map(u => `<label class="urg urg-${u}"><input type="radio" name="urg-${k}" data-f="urg" value="${u}"${GPC.urgDe(l) === u ? ' checked' : ''}><i aria-hidden="true"></i><b>${GPC.URG[u].t}</b><small>${GPC.URG[u].d}</small></label>`).join('')}</div></fieldset>
         <label class="f f-obs">Observación (opcional)<input data-f="obs" placeholder="${k ? '' : 'Ej. cortar a 1 m'}" maxlength="200" value="${esc(l.obs)}"></label>
       </div>
       <p class="linea-prev">${previa(l)}</p>
@@ -113,7 +118,7 @@ $('#lineas').addEventListener('input', e => {
 });
 $('#lineas').addEventListener('change', e => {   // al salir de un campo de texto: queda en MAYÚSCULAS
   const t = e.target, box = t.closest('.linea');
-  if (!box || !t.dataset.f || t.tagName !== 'INPUT' || t.dataset.f === 'cant') return;
+  if (!box || !t.dataset.f || t.tagName !== 'INPUT' || t.dataset.f === 'cant' || t.type === 'radio') return;
   const l = lineas[+box.dataset.k];
   l[t.dataset.f] = up(t.value); t.value = l[t.dataset.f];
   box.querySelector('.linea-prev').innerHTML = previa(l);
@@ -155,10 +160,10 @@ function renderFormato() {
   const general = up($('#nota').value);
   const filas = Array.from({ length: MAX_LINEAS }, (_, k) => {
     const l = usadas[k];
-    let obs = l ? up(l.obs) : '';
+    let obs = l ? [{ alta: 'URGENTE', media: 'PRONTO' }[GPC.urgDe(l)], up(l.obs)].filter(Boolean).join(' · ') : '';
     if (k === 0 && general) obs = obs ? `${obs}. OBS. GENERAL: ${general}` : `OBS. GENERAL: ${general}`;
     if (!l) return `<tr class="fx-vacia"><td class="fx-n">${k + 1}</td><td class="fx-desc">·</td><td>·</td><td>·</td><td></td><td>${esc(obs)}</td><td></td></tr>`;
-    return `<tr><td class="fx-n">${k + 1}</td><td class="fx-desc">${esc(descripcion(l))}</td><td>${esc(limpio(l.cant))}</td><td>${esc(up(l.unidad || 'und'))}</td><td></td><td>${esc(obs)}</td><td></td></tr>`;
+    return `<tr><td class="fx-n">${k + 1}</td><td class="fx-desc">${GPC.sem(GPC.urgDe(l), false)} ${esc(descripcion(l))}</td><td>${esc(limpio(l.cant))}</td><td>${esc(up(l.unidad || 'und'))}</td><td></td><td>${esc(obs)}</td><td></td></tr>`;
   }).join('');
   $('#formato').innerHTML = `
     <table class="fx-top">
@@ -220,7 +225,8 @@ function renderMine() {
 async function enviar() {
   if (enviando) return;
   if (!st.yo) return cerrarSesion('Ingresa con tu ID y contraseña para pedir.');
-  if (!$('#fechaSol').value) { $('#fechaSol').focus(); return msg('Pon la fecha de la solicitud.'); }
+  limitesFecha();
+  if (!fechaOK($('#fechaSol').value)) { $('#fechaSol').classList.add('bad'); $('#fechaSol').focus(); return msg(`La fecha de solicitud debe estar entre ${fechaFormato(hoyISO(-2))} y ${fechaFormato(hoyISO(2))}.`, true); }
 
   // Las líneas totalmente vacías se ignoran; las demás deben tener cantidad y "qué es"
   const usadas = lineas.map((l, k) => ({ l, k })).filter(({ l }) => [l.cant, l.producto, l.espesor, l.medida, l.material, l.obs].some(v => limpio(v)));
@@ -245,13 +251,13 @@ async function enviar() {
       cant: parseFloat(String(l.cant).replace(',', '.')),
       unidad: up(l.unidad || 'und'),
       producto: up(l.producto),
-      espesor: up(l.espesor), medida: up(l.medida), material: up(l.material), obs: up(l.obs)
+      espesor: up(l.espesor), medida: up(l.medida), material: up(l.material), obs: up(l.obs), urg: GPC.urgDe(l)
     }))
   });
   enviando = false; $('#send').disabled = false;
   if (error) return sesionVencida(error) ? cerrarSesion(errText(error)) : msg('No se envió: ' + errText(error), true);
   guardar('gpc-obra', $('#pr').value.trim());
-  lineas = [vacia()]; $('#nota').value = ''; $('#fechaSol').value = hoyISO();
+  lineas = [vacia()]; $('#nota').value = ''; $('#fechaSol').value = hoyISO(); limitesFecha(); $('#fechaSol').classList.remove('bad');
   renderLineas(); guardarBorrador();
   msg(`Solicitud #${GPC.pad(folio)} enviada a bodega. En "Tus solicitudes" ves cuando la despachen.`);
   window.scrollTo({ top: 0, behavior: 'smooth' });

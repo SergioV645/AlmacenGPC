@@ -107,15 +107,16 @@ function render() {
 
   // Solicitudes por revisar (no se repinta si estás escribiendo una cantidad o un motivo)
   if (!document.activeElement?.closest('#despL')) {
-    $('#despL').innerHTML = pend.length ? pend.map(s => `
-      <article class="sol pendiente">
-        <header><b>#${pad(s.folio)} · ${esc(s.operario)}</b><span class="est">${ago(s.creada)}</span></header>
+    const pendU = [...pend].sort((a, b) => GPC.URG_ORDEN[GPC.urgMax(a.lineas)] - GPC.URG_ORDEN[GPC.urgMax(b.lineas)]);
+    $('#despL').innerHTML = pendU.length ? pendU.map(s => `
+      <article class="sol pendiente urg-${GPC.urgMax(s.lineas)}">
+        <header><b>#${pad(s.folio)} · ${esc(s.operario)} ${GPC.urgMax(s.lineas) !== 'baja' ? GPC.sem(GPC.urgMax(s.lineas)) : ''}</b><span class="est">${ago(s.creada)}</span></header>
         <p class="who">Obra: <strong>${esc(s.obra || 'Sin obra asignada')}</strong> · Solicitud del ${fechaCorta(s.fecha || s.creada)} · enviada ${fechaHora(s.creada)}</p>
         ${s.observaciones ? `<p>“${esc(s.observaciones)}”</p>` : ''}
         <div class="scroll"><table class="dl">
           <tr><th>#</th><th>Material</th><th class="num">Pidió</th><th class="num">Entregar</th></tr>
           ${(s.lineas || []).map((l, k) => `<tr><td>${k + 1}</td>
-            <td>${esc(l.nombre)}${l.obs ? `<br><small class="muted">${esc(l.obs)}</small>` : ''}</td>
+            <td>${GPC.sem(GPC.urgDe(l), GPC.urgDe(l) !== 'baja')} ${esc(l.nombre)}${l.obs ? `<br><small class="muted">${esc(l.obs)}</small>` : ''}</td>
             <td class="num">${fmt(l.cant)} ${esc(l.unidad)}</td>
             <td class="num"><input inputmode="decimal" data-s="${s.folio}" data-i="${k}" value="${esc(l.cant)}" aria-label="Entregar ${esc(l.nombre)}"></td></tr>`).join('')}
         </table></div>

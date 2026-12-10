@@ -402,7 +402,7 @@ language plpgsql security definer set search_path = public
 as $$
 declare
   v_op public.operarios; v_lineas jsonb := '[]'::jsonb; v_el jsonb; v_cant numeric; v_it public.items; v_folio bigint;
-  v_prod text; v_esp text; v_med text; v_mat text; v_uni text; v_obs text; v_nombre text;
+  v_prod text; v_esp text; v_med text; v_mat text; v_uni text; v_obs text; v_nombre text; v_urg text;
   v_hoy date := (now() at time zone 'America/Bogota')::date;
 begin
   v_op := public.op_validar(p_token);
@@ -418,8 +418,9 @@ begin
   if jsonb_array_length(p_lineas) > 13 then
     raise exception 'Máximo 13 materiales por solicitud. Envía el resto en otra.' using errcode = 'P0001';
   end if;
-  if p_fecha is not null and (p_fecha < v_hoy - 60 or p_fecha > v_hoy + 120) then
-    raise exception 'La fecha no es válida' using errcode = 'P0001';
+  if p_fecha is not null and (p_fecha < v_hoy - 2 or p_fecha > v_hoy + 2) then
+    raise exception 'La fecha de solicitud debe estar entre % y % (máximo 2 días antes o después de hoy).',
+      to_char(v_hoy - 2, 'DD/MM/YYYY'), to_char(v_hoy + 2, 'DD/MM/YYYY') using errcode = 'P0001';
   end if;
 
   for v_el in select * from jsonb_array_elements(p_lineas) loop
@@ -428,6 +429,9 @@ begin
       raise exception 'Cantidad no válida' using errcode = 'P0001';
     end if;
     v_obs := upper(nullif(left(trim(coalesce(v_el ->> 'obs', '')), 200), ''));
+    -- Semáforo: alta (rojo), media (amarillo), baja (verde). Si no viene, baja.
+    v_urg := lower(coalesce(v_el ->> 'urg', ''));
+    if v_urg not in ('alta', 'media', 'baja') then v_urg := 'baja'; end if;
 
     if coalesce(v_el ->> 'id', '') <> '' then
       select * into v_it from public.items where id = v_el ->> 'id' and activo;
@@ -435,7 +439,7 @@ begin
         raise exception 'Material no encontrado: %', v_el ->> 'id' using errcode = 'P0001';
       end if;
       v_lineas := v_lineas || jsonb_build_object(
-        'id', v_it.id, 'sku', v_it.sku, 'nombre', v_it.nombre, 'unidad', v_it.unidad, 'cat', v_it.cat, 'cant', v_cant, 'obs', v_obs);
+        'id', v_it.id, 'sku', v_it.sku, 'nombre', v_it.nombre, 'unidad', v_it.unidad, 'cat', v_it.cat, 'cant', v_cant, 'obs', v_obs, 'urg', v_urg);
     else
       v_prod := upper(left(regexp_replace(trim(coalesce(v_el ->> 'producto', '')), '\s+', ' ', 'g'), 60));
       if v_prod = '' then
@@ -451,7 +455,7 @@ begin
       v_nombre := regexp_replace(concat_ws(' ', v_prod, nullif(v_esp, ''), nullif(v_med, ''), nullif(v_mat, '')), '\s+', ' ', 'g');
       v_lineas := v_lineas || jsonb_build_object(
         'nombre', v_nombre, 'unidad', v_uni, 'cant', v_cant,
-        'producto', v_prod, 'espesor', nullif(v_esp, ''), 'medida', nullif(v_med, ''), 'material', nullif(v_mat, ''), 'obs', v_obs);
+        'producto', v_prod, 'espesor', nullif(v_esp, ''), 'medida', nullif(v_med, ''), 'material', nullif(v_mat, ''), 'obs', v_obs, 'urg', v_urg);
     end if;
   end loop;
 
