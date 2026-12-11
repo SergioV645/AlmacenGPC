@@ -110,13 +110,14 @@ function render() {
     const pendU = [...pend].sort((a, b) => GPC.URG_ORDEN[GPC.urgMax(a.lineas)] - GPC.URG_ORDEN[GPC.urgMax(b.lineas)]);
     $('#despL').innerHTML = pendU.length ? pendU.map(s => `
       <article class="sol pendiente urg-${GPC.urgMax(s.lineas)}">
-        <header><b>#${pad(s.folio)} · ${esc(s.operario)} ${GPC.urgMax(s.lineas) !== 'baja' ? GPC.sem(GPC.urgMax(s.lineas)) : ''}</b><span class="est">${ago(s.creada)}</span></header>
+        <header><b>#${pad(s.folio)} · ${esc(s.operario)} ${['alta', 'media'].includes(GPC.urgMax(s.lineas)) ? GPC.sem(GPC.urgMax(s.lineas)) : ''}</b><span class="est">${ago(s.creada)}</span></header>
         <p class="who">Obra: <strong>${esc(s.obra || 'Sin obra asignada')}</strong> · Solicitud del ${fechaCorta(s.fecha || s.creada)} · enviada ${fechaHora(s.creada)}</p>
         ${s.observaciones ? `<p>“${esc(s.observaciones)}”</p>` : ''}
         <div class="scroll"><table class="dl">
-          <tr><th>#</th><th>Material</th><th class="num">Pidió</th><th class="num">Entregar</th></tr>
+          <tr><th>#</th><th>Urgencia</th><th>Material</th><th class="num">Pidió</th><th class="num">Entregar</th></tr>
           ${(s.lineas || []).map((l, k) => `<tr><td>${k + 1}</td>
-            <td>${GPC.sem(GPC.urgDe(l), GPC.urgDe(l) !== 'baja')} ${esc(l.nombre)}${l.obs ? `<br><small class="muted">${esc(l.obs)}</small>` : ''}</td>
+            <td>${selUrg(s.folio, k, GPC.urgDe(l))}</td>
+            <td>${esc(l.nombre)}${l.obs ? `<br><small class="muted">${esc(l.obs)}</small>` : ''}</td>
             <td class="num">${fmt(l.cant)} ${esc(l.unidad)}</td>
             <td class="num"><input inputmode="decimal" data-s="${s.folio}" data-i="${k}" value="${esc(l.cant)}" aria-label="Entregar ${esc(l.nombre)}"></td></tr>`).join('')}
         </table></div>
@@ -217,6 +218,18 @@ document.addEventListener('click', async e => {
     msg('Especialidad guardada.');
     return cargar();
   }
+  if (t.dataset.urg) {
+    const s = st.pend.find(x => String(x.folio) === t.dataset.sf), k = +t.dataset.si;
+    const l = s?.lineas?.[k]; if (!l) return;
+    const nueva = GPC.urgDe(l) === t.dataset.urg ? null : t.dataset.urg;   // tocar el mismo color lo quita
+    $$(`.urg-sel[data-sf="${s.folio}"][data-si="${k}"] button`).forEach(b => b.disabled = true);
+    const { error } = await sb.rpc('admin_urgencia', { p_folio: s.folio, p_i: k, p_urg: nueva });
+    t.blur();
+    if (error) { msg(errText(error), true); return cargar(); }
+    l.urg = nueva;
+    render();
+    return;
+  }
   if (t.dataset.reset) {
     const o = st.ops.find(x => x.id === t.dataset.reset);
     if (!o || !confirm(`¿Darle una contraseña nueva a ${o.nombre} (ID ${o.id})?\n\nSe le cierra la sesión en su celular y en el próximo ingreso tendrá que crear la suya.`)) return;
@@ -247,6 +260,10 @@ document.addEventListener('click', async e => {
   if (t.id === 'credCerrar') { st.cred = []; $('#credBox').hidden = true; $('#credL').innerHTML = ''; return; }
   if (t.id === 'csv') return descargarCSV();
 });
+
+// ---------- Semáforo de urgencia (lo decide bodega) ----------
+const selUrg = (folio, k, u) => `<div class="urg-sel" role="group" aria-label="Urgencia del material ${k + 1}" data-sf="${folio}" data-si="${k}">${['alta', 'media', 'baja'].map(x =>
+  `<button type="button" class="u-${x}" data-urg="${x}" data-sf="${folio}" data-si="${k}" aria-pressed="${u === x}" title="${GPC.URG[x].t}: ${GPC.URG[x].d}"><i aria-hidden="true"></i><span>${GPC.URG[x].t}</span></button>`).join('')}</div>`;
 
 // ---------- Obras activas ----------
 const normObra = v => String(v ?? '').replace(/\s+/g, ' ').trim();

@@ -69,13 +69,15 @@ window.GPC = (() => {
 
   // Tarjeta de remisión (operario y admin)
   // Semáforo de urgencia por material
-  const URG = { alta: { t: 'Urgente', d: 'para hoy' }, media: { t: 'Pronto', d: 'en 2 o 3 días' }, baja: { t: 'Normal', d: 'sin afán' } };
-  const URG_ORDEN = { alta: 0, media: 1, baja: 2 };
-  const urgDe = l => URG[l?.urg] ? l.urg : 'baja';
-  const urgMax = lineas => (lineas || []).map(urgDe).sort((a, b) => URG_ORDEN[a] - URG_ORDEN[b])[0] || 'baja';
+  // Lo decide bodega en el panel; lo que llega nuevo queda "sin prioridad".
+  const URG = { alta: { t: 'Urgente', d: 'para hoy' }, media: { t: 'Pronto', d: 'en 2 o 3 días' }, baja: { t: 'Normal', d: 'sin afán' }, sin: { t: 'Sin prioridad', d: 'falta decidir' } };
+  const URG_ORDEN = { alta: 0, media: 1, sin: 2, baja: 3 };
+  const urgDe = l => ['alta', 'media', 'baja'].includes(l?.urg) ? l.urg : 'sin';
+  const urgMax = lineas => (lineas || []).map(urgDe).sort((a, b) => URG_ORDEN[a] - URG_ORDEN[b])[0] || 'sin';
   const sem = (u, txt = true) => `<span class="sem sem-${u}"><i aria-hidden="true"></i>${txt ? URG[u].t : `<span class="sr">${URG[u].t}</span>`}</span>`;
 
-  function solCard(s) {
+  function solCard(s, opc) {
+    const conUrg = opc?.urg !== false;   // el portal de planta no muestra el semáforo
     const E = { pendiente: 'Pendiente despacho', despachada: 'Despachado', rechazada: 'Rechazado' };
     return `<article class="sol ${esc(s.estado)}">
       <header>
@@ -83,7 +85,7 @@ window.GPC = (() => {
         <span class="est">${E[s.estado] || ''}</span>
       </header>
       <p class="who">${esc(s.obra || 'Sin obra')} · ${ago(s.creada)}</p>
-      <p>${(s.entregado || s.lineas || []).map((l, k) => `${sem(urgDe((s.lineas || [])[k] || l), false)} <strong>${fmt(l.cant)} ${esc(l.unidad)}</strong> de ${esc(l.nombre)}`).join('<br>')}</p>
+      <p>${(s.entregado || s.lineas || []).map((l, k) => `${conUrg ? sem(urgDe((s.lineas || [])[k] || l), false) : '•'} <strong>${fmt(l.cant)} ${esc(l.unidad)}</strong> de ${esc(l.nombre)}`).join('<br>')}</p>
       ${s.motivo ? `<p class="who" style="color:var(--bad)">Motivo: ${esc(s.motivo)}</p>` : ''}
     </article>`;
   }

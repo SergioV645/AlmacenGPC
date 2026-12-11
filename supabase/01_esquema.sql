@@ -429,9 +429,8 @@ begin
       raise exception 'Cantidad no válida' using errcode = 'P0001';
     end if;
     v_obs := upper(nullif(left(trim(coalesce(v_el ->> 'obs', '')), 200), ''));
-    -- Semáforo: alta (rojo), media (amarillo), baja (verde). Si no viene, baja.
-    v_urg := lower(coalesce(v_el ->> 'urg', ''));
-    if v_urg not in ('alta', 'media', 'baja') then v_urg := 'baja'; end if;
+    -- La urgencia (semáforo) la decide bodega desde el panel: el operario no la envía.
+    v_urg := null;
 
     if coalesce(v_el ->> 'id', '') <> '' then
       select * into v_it from public.items where id = v_el ->> 'id' and activo;
@@ -601,6 +600,22 @@ $$;
 -- si ya se había despachado, devuelve al stock lo que se descontó de materiales del
 -- inventario, quita la devolución de herramientas si la hubo, y borra sus movimientos
 -- de kardex y préstamos. No se puede deshacer.
+-- Semáforo de urgencia de un material, lo pone bodega: alta (rojo), media (amarillo), baja (verde) o null (sin prioridad)
+create or replace function public.admin_urgencia(p_folio bigint, p_i int, p_urg text)
+returns void language plpgsql security definer set search_path = public
+as $$
+declare v_n int;
+begin
+  if not public.es_admin() then raise exception 'Solo el administrador' using errcode = '42501'; end if;
+  if p_urg is not null and p_urg not in ('alta', 'media', 'baja') then raise exception 'Urgencia no válida' using errcode = 'P0001'; end if;
+  select jsonb_array_length(lineas) into v_n from public.remisiones where folio = p_folio for update;
+  if v_n is null then raise exception 'La solicitud no existe o ya se borró' using errcode = 'P0001'; end if;
+  if p_i < 0 or p_i >= v_n then raise exception 'Ese material no está en la solicitud' using errcode = 'P0001'; end if;
+  update public.remisiones set lineas = jsonb_set(lineas, array[p_i::text, 'urg'], coalesce(to_jsonb(p_urg), 'null'::jsonb), true)
+  where folio = p_folio;
+end;
+$$;
+
 create or replace function public.eliminar_remision(p_folio bigint)
 returns void language plpgsql security definer set search_path = public
 as $$
@@ -645,6 +660,7 @@ revoke all on function public.registrar_entrada(text, numeric, text) from public
 revoke all on function public.ajustar_stock(text, numeric) from public;
 revoke all on function public.cambiar_pin(text) from public;
 revoke all on function public.eliminar_remision(bigint) from public;
+revoke all on function public.admin_urgencia(bigint, int, text) from public;
 grant execute on function public.pin_requerido() to anon, authenticated;
 grant execute on function public.crear_remision(text, text, text, jsonb, date) to anon, authenticated;
 grant execute on function public.op_login(text, text) to anon, authenticated;
@@ -663,6 +679,7 @@ grant execute on function public.registrar_entrada(text, numeric, text) to authe
 grant execute on function public.ajustar_stock(text, numeric) to authenticated;
 grant execute on function public.cambiar_pin(text) to authenticated;
 grant execute on function public.eliminar_remision(bigint) to authenticated;
+grant execute on function public.admin_urgencia(bigint, int, text) to authenticated;
 
 -- Tiempo real: el panel ve llegar las remisiones sin recargar
 do $$

@@ -32,7 +32,7 @@ function limitesFecha() { const f = $('#fechaSol'); f.min = hoyISO(-2); f.max = 
 const fechaOK = v => !!v && v >= hoyISO(-2) && v <= hoyISO(2);
 const limpio = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const up = v => limpio(v).toLocaleUpperCase('es-CO');   // todo lo que se escribe va en MAYÚSCULAS
-const vacia = () => ({ cant: '', unidad: 'und', producto: '', espesor: '', medida: '', material: '', obs: '', urg: 'baja' });
+const vacia = () => ({ cant: '', unidad: 'und', producto: '', espesor: '', medida: '', material: '', obs: '' });
 
 $('#pr').value = guardado('gpc-obra');
 $('#fechaSol').value = hoyISO(); limitesFecha();
@@ -81,7 +81,7 @@ const descripcion = l => [up(l.producto), up(l.espesor), up(l.medida), up(l.mate
 function previa(l) {
   const d = descripcion(l), c = limpio(l.cant);
   if (!d && !c) return 'Así queda: <span class="muted">empieza por la cantidad</span>';
-  return `Así queda: <b>${esc(c || '?')} ${esc(up(l.unidad || 'und'))} · ${esc(d || '¿QUÉ ES?')}</b> ${GPC.sem(GPC.urgDe(l))}`;
+  return `Así queda: <b>${esc(c || '?')} ${esc(up(l.unidad || 'und'))} · ${esc(d || '¿QUÉ ES?')}</b>`;
 }
 
 function renderLineas() {
@@ -95,7 +95,6 @@ function renderLineas() {
         <label class="f f-esp">Espesor o calibre<input data-f="espesor" list="dlEsp" inputmode="decimal" placeholder="${k ? 'Opcional' : 'Ej. 5/16 o 18'}" maxlength="40" value="${esc(l.espesor)}"></label>
         <label class="f f-med">Medida<input data-f="medida" list="dlMed" placeholder="${k ? 'Opcional' : 'Ej. 4x8'}" maxlength="40" value="${esc(l.medida)}"></label>
         <label class="f f-mat">Material<input data-f="material" list="dlMat" placeholder="${k ? 'Opcional' : 'Ej. Acero Inox'}" maxlength="60" value="${esc(l.material)}"></label>
-        <fieldset class="f f-urg"><legend>Urgencia</legend><div class="urg-op">${['alta', 'media', 'baja'].map(u => `<label class="urg urg-${u}"><input type="radio" name="urg-${k}" data-f="urg" value="${u}"${GPC.urgDe(l) === u ? ' checked' : ''}><i aria-hidden="true"></i><b>${GPC.URG[u].t}</b><small>${GPC.URG[u].d}</small></label>`).join('')}</div></fieldset>
         <label class="f f-obs">Observación (opcional)<input data-f="obs" placeholder="${k ? '' : 'Ej. cortar a 1 m'}" maxlength="200" value="${esc(l.obs)}"></label>
       </div>
       <p class="linea-prev">${previa(l)}</p>
@@ -118,7 +117,7 @@ $('#lineas').addEventListener('input', e => {
 });
 $('#lineas').addEventListener('change', e => {   // al salir de un campo de texto: queda en MAYÚSCULAS
   const t = e.target, box = t.closest('.linea');
-  if (!box || !t.dataset.f || t.tagName !== 'INPUT' || t.dataset.f === 'cant' || t.type === 'radio') return;
+  if (!box || !t.dataset.f || t.tagName !== 'INPUT' || t.dataset.f === 'cant') return;
   const l = lineas[+box.dataset.k];
   l[t.dataset.f] = up(t.value); t.value = l[t.dataset.f];
   box.querySelector('.linea-prev').innerHTML = previa(l);
@@ -160,10 +159,10 @@ function renderFormato() {
   const general = up($('#nota').value);
   const filas = Array.from({ length: MAX_LINEAS }, (_, k) => {
     const l = usadas[k];
-    let obs = l ? [{ alta: 'URGENTE', media: 'PRONTO' }[GPC.urgDe(l)], up(l.obs)].filter(Boolean).join(' · ') : '';
+    let obs = l ? up(l.obs) : '';
     if (k === 0 && general) obs = obs ? `${obs}. OBS. GENERAL: ${general}` : `OBS. GENERAL: ${general}`;
     if (!l) return `<tr class="fx-vacia"><td class="fx-n">${k + 1}</td><td class="fx-desc">·</td><td>·</td><td>·</td><td></td><td>${esc(obs)}</td><td></td></tr>`;
-    return `<tr><td class="fx-n">${k + 1}</td><td class="fx-desc">${GPC.sem(GPC.urgDe(l), false)} ${esc(descripcion(l))}</td><td>${esc(limpio(l.cant))}</td><td>${esc(up(l.unidad || 'und'))}</td><td></td><td>${esc(obs)}</td><td></td></tr>`;
+    return `<tr><td class="fx-n">${k + 1}</td><td class="fx-desc">${esc(descripcion(l))}</td><td>${esc(limpio(l.cant))}</td><td>${esc(up(l.unidad || 'und'))}</td><td></td><td>${esc(obs)}</td><td></td></tr>`;
   }).join('');
   $('#formato').innerHTML = `
     <table class="fx-top">
@@ -218,7 +217,7 @@ function render() {
 function renderMine() {
   const mine = st.sols.slice(0, 10);
   $('#mineT').textContent = 'Tus solicitudes';
-  $('#mineL').innerHTML = mine.length ? mine.map(solCard).join('') : '<p class="empty">Cuando envíes una solicitud, aquí verás si ya la despacharon.</p>';
+  $('#mineL').innerHTML = mine.length ? mine.map(s => solCard(s, { urg: false })).join('') : '<p class="empty">Cuando envíes una solicitud, aquí verás si ya la despacharon.</p>';
 }
 
 // ---------- Enviar ----------
@@ -251,7 +250,7 @@ async function enviar() {
       cant: parseFloat(String(l.cant).replace(',', '.')),
       unidad: up(l.unidad || 'und'),
       producto: up(l.producto),
-      espesor: up(l.espesor), medida: up(l.medida), material: up(l.material), obs: up(l.obs), urg: GPC.urgDe(l)
+      espesor: up(l.espesor), medida: up(l.medida), material: up(l.material), obs: up(l.obs)
     }))
   });
   enviando = false; $('#send').disabled = false;
